@@ -1,5 +1,6 @@
 package com.bettercallsoul.call
 
+import androidx.compose.ui.draw.shadow
 import com.bettercallsoul.ui.MuteToolbarIcon
 import com.bettercallsoul.personOf
 import com.bettercallsoul.ui.formatContactDate
@@ -157,16 +158,13 @@ import com.bettercallsoul.ui.formatDuration
 import com.bettercallsoul.ui.timeOfDay
 import kotlinx.coroutines.delay
 
-private val Backdrop = Brush.linearGradient(listOf(Color(0xFF2B3036), Color(0xFF14181C), Color(0xFF3A4046)))
-private val BackdropTone = Color(0xFF14181C)
-private val Soft = Color(0xFFC9CDD2)
 
 @Composable
 fun CallBackdrop(content: @Composable BoxScope.() -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Backdrop)
+            .background(LocalCallPalette.current.backdrop)
             .statusBarsPadding()
             .navigationBarsPadding(),
         content = content,
@@ -198,6 +196,7 @@ private fun RevealOverlay(reveal: Reveal, onFinished: () -> Unit) {
     val grow = remember { Animatable(0f) }
     val fade = remember { Animatable(1f) }
     var origin by remember { mutableStateOf(Offset.Zero) }
+    val tone = LocalCallPalette.current.tone
     LaunchedEffect(reveal) {
         grow.animateTo(1f, tween(360, easing = FastOutSlowInEasing))
         fade.animateTo(0f, tween(320))
@@ -208,14 +207,14 @@ private fun RevealOverlay(reveal: Reveal, onFinished: () -> Unit) {
         val far = listOf(Offset.Zero, Offset(size.width, 0f), Offset(0f, size.height), Offset(size.width, size.height))
             .maxOf { (it - center).getDistance() }
         val start = 34.dp.toPx()
-        val color = lerp(CallGreen, BackdropTone, grow.value)
+        val color = lerp(CallGreen, tone, grow.value)
         drawCircle(color.copy(alpha = fade.value), radius = start + (far - start) * grow.value, center = center)
     }
 }
 
 @Composable
-/** [status] is the line above the caller (the talk time in a call); a ringing call has none and a bigger photo instead. */
-private fun CallerHeader(status: String?, caller: CallerInfo, showPhoto: Boolean) {
+/** [status] is the line above the caller (the talk time in a call); a ringing call gets a bigger photo. */
+private fun CallerHeader(status: String?, caller: CallerInfo, showPhoto: Boolean, ringing: Boolean = false) {
     // The caller rises gently into place when the screen opens.
     val motion = LocalMotion.current
     val appear = remember { Animatable(if (motion) 0f else 1f) }
@@ -234,16 +233,16 @@ private fun CallerHeader(status: String?, caller: CallerInfo, showPhoto: Boolean
     ) {
         if (status != null) {
             Text(status, color = Soft, fontSize = 16.sp)
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(if (ringing) 16.dp else 24.dp))
         }
         if (showPhoto && caller.photoUri != null) {
-            Avatar(caller.title, caller.photoUri, if (status == null) 168.dp else 120.dp)
+            Avatar(caller.title, caller.photoUri, if (ringing) 168.dp else 120.dp)
             Spacer(Modifier.height(16.dp))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 caller.title,
-                color = Color.White,
+                color = Ink,
                 fontSize = if (caller.title.length > 14) 32.sp else 40.sp,
                 lineHeight = 44.sp,
                 textAlign = TextAlign.Center,
@@ -299,7 +298,7 @@ private fun MuteFromCall(caller: CallerInfo, modifier: Modifier) {
     var person by remember(caller.number) { mutableStateOf(listOf(caller.number) to caller.title.takeIf { caller.isContact }) }
     LaunchedEffect(caller.number) { person = app.personOf(caller.number) }
     Box(modifier) {
-        MuteToolbarIcon(person.first, person.second, active = Color.White, idle = Color.White, onChanged = CallManager::mutedCallerChanged)
+        MuteToolbarIcon(person.first, person.second, active = Ink, idle = Ink, onChanged = CallManager::mutedCallerChanged)
     }
 }
 
@@ -307,7 +306,7 @@ private fun MuteFromCall(caller: CallerInfo, modifier: Modifier) {
 private fun IncomingCallContent(caller: CallerInfo, muted: Boolean, onAnswered: (Offset) -> Unit) {
     val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
-        CallerHeader(null, caller, showPhoto = true)
+        CallerHeader(stringResource(R.string.call_incoming), caller, showPhoto = true, ringing = true)
         // Muted on their page for a while: the same bell as there, so the quiet ring isn't a puzzle.
         if (muted) {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
@@ -319,7 +318,7 @@ private fun IncomingCallContent(caller: CallerInfo, muted: Boolean, onAnswered: 
         CallerExtras(caller, Modifier.weight(1f).fillMaxWidth())
         caller.lastCallAt?.let { last ->
             Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Filled.Call, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.Call, contentDescription = null, tint = Ink, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.height(4.dp))
                 Text(stringResource(R.string.call_last), color = Soft, fontSize = 14.sp)
                 Text(timeOfDay(context, last), color = Soft, fontSize = 14.sp)
@@ -421,6 +420,8 @@ private fun SwipeCallButton(
                     scaleY = scale
                 }
                 .size(68.dp)
+                // On the light screen a white button needs an edge to stand out.
+                .shadow(if (LocalCallPalette.current.dark) 0.dp else 6.dp, CircleShape)
                 .clip(CircleShape)
                 .background(Color.White)
                 .semantics {
@@ -524,7 +525,7 @@ private fun CallerExtras(caller: CallerInfo, modifier: Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            shown.main.forEach { ExtraRow(it, if (it.bright) Color.White else Soft.copy(alpha = 0.55f)) }
+            shown.main.forEach { ExtraRow(it, if (it.bright) Ink else Soft.copy(alpha = 0.55f)) }
             if (open) shown.more.forEach { ExtraRow(it, Soft.copy(alpha = 0.55f)) }
         }
     }
@@ -582,7 +583,7 @@ private fun EndAsSpam(number: String, modifier: Modifier) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Report, contentDescription = null, tint = SpamOrange, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.call_end_spam), color = Color.White, fontSize = 15.sp)
+            Text(stringResource(R.string.call_end_spam), color = Ink, fontSize = 15.sp)
         }
     }
 }
@@ -622,7 +623,7 @@ private fun BoxScope.OngoingCall(state: CallUiState) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 20.dp)
-            .liquidGlass(RoundedCornerShape(32.dp), onDark = true),
+            .liquidGlass(RoundedCornerShape(32.dp), onDark = LocalCallPalette.current.dark),
     ) {
         Column(Modifier.padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             if (showKeypad) {
@@ -632,7 +633,7 @@ private fun BoxScope.OngoingCall(state: CallUiState) {
                         typed += it
                         CallManager.playDtmf(it)
                     },
-                    tint = Color.White,
+                    tint = Ink,
                 )
             } else {
                 ControlGrid(
@@ -745,9 +746,9 @@ private fun BackToCall(onClick: () -> Unit) {
         Modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Color.White, modifier = Modifier.size(26.dp))
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
         Spacer(Modifier.height(4.dp))
-        Text(stringResource(R.string.call_back_to_call), color = Color.White, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 2)
+        Text(stringResource(R.string.call_back_to_call), color = Ink, fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 
@@ -758,14 +759,14 @@ private fun KeypadSpeaker(on: Boolean, onClick: () -> Unit) {
         Modifier
             .size(52.dp)
             .clip(CircleShape)
-            .background(if (on) Color.White else Color.Transparent)
+            .background(if (on) LocalCallPalette.current.activeFill else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             Icons.AutoMirrored.Filled.VolumeUp,
             contentDescription = stringResource(R.string.call_speaker),
-            tint = if (on) Color.Black else Color.White,
+            tint = if (on) LocalCallPalette.current.activeInk else Ink,
             modifier = Modifier.size(28.dp),
         )
     }
@@ -785,7 +786,7 @@ private fun TypedDigits(typed: String) {
             // The latest digits stay in view when there are more than fit.
             Text(
                 typed,
-                color = Color.White,
+                color = Ink,
                 fontSize = 30.sp,
                 maxLines = 1,
                 textAlign = TextAlign.Center,
@@ -794,7 +795,7 @@ private fun TypedDigits(typed: String) {
         }
         if (typed.isNotEmpty()) {
             IconButton(onClick = { copyText(context, typed, copied) }) {
-                Icon(Icons.Outlined.ContentCopy, stringResource(R.string.action_copy), tint = Color.White.copy(alpha = 0.8f))
+                Icon(Icons.Outlined.ContentCopy, stringResource(R.string.action_copy), tint = Ink.copy(alpha = 0.8f))
             }
         } else {
             Spacer(Modifier.width(48.dp))
@@ -874,8 +875,9 @@ private fun Control(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.width(96.dp).alpha(if (enabled) 1f else 0.35f),
     ) {
-        val fill by animateColorAsState(if (active) Color.White else Color.Transparent, motionSpec(tween(220)), label = "controlFill")
-        val ink by animateColorAsState(if (active) Color.Black else Color.White, motionSpec(tween(220)), label = "controlInk")
+        val palette = LocalCallPalette.current
+        val fill by animateColorAsState(if (active) palette.activeFill else Color.Transparent, motionSpec(tween(220)), label = "controlFill")
+        val ink by animateColorAsState(if (active) palette.activeInk else palette.ink, motionSpec(tween(220)), label = "controlInk")
         val shape = RoundedCornerShape(18.dp)
         Surface(
             shape = shape,
@@ -890,7 +892,7 @@ private fun Control(
                 Icon(icon, label, tint = ink, modifier = Modifier.size(28.dp))
             }
         }
-        Text(label, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
+        Text(label, color = Ink, fontSize = 13.sp, textAlign = TextAlign.Center)
         if (detail != null) {
             Text(detail, color = Soft, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
@@ -909,12 +911,12 @@ private fun BoxScope.AccountPicker() {
         }
     }
     Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(stringResource(R.string.call_pick_sim), color = Color.White, fontSize = 22.sp)
+        Text(stringResource(R.string.call_pick_sim), color = Ink, fontSize = 22.sp)
         Spacer(Modifier.height(20.dp))
         accounts.forEach { account ->
             Text(
                 telecom.getPhoneAccount(account)?.label?.toString() ?: account.id,
-                color = Color.White,
+                color = Ink,
                 fontSize = 18.sp,
                 modifier = Modifier
                     .clickable { CallManager.selectAccount(account) }

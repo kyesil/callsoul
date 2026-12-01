@@ -1,5 +1,8 @@
 package com.bettercallsoul.ui
 
+import com.bettercallsoul.call.callPalette
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -417,21 +420,23 @@ private class CallBurst(val number: String, val center: Offset)
 @Composable
 private fun CallBurstOverlay(burst: CallBurst, onCovered: () -> Unit, onFinished: () -> Unit) {
     val grow = remember { Animatable(0f) }
+    val callColor = callPalette(LocalContext.current).window
     LaunchedEffect(burst) {
         grow.animateTo(1f, tween(340, easing = FastOutSlowInEasing))
         onCovered()
-        delay(BURST_HOLD_MILLIS)
+        // Gone as soon as the call screen is up, so the app is itself again when the call ends; a
+        // call that ends before it connects would otherwise come back to the burst for a moment.
+        withTimeoutOrNull(BURST_HOLD_MILLIS) { CallManager.callScreenVisible.first { it } }
         onFinished()
     }
     Canvas(Modifier.fillMaxSize().pointerInput(Unit) { }) {
         val far = listOf(Offset.Zero, Offset(size.width, 0f), Offset(0f, size.height), Offset(size.width, size.height))
             .maxOf { (it - burst.center).getDistance() }
         val start = 28.dp.toPx()
-        drawCircle(lerp(CallGreen, CallScreenColor, grow.value), radius = start + (far - start) * grow.value, center = burst.center)
+        drawCircle(lerp(CallGreen, callColor, grow.value), radius = start + (far - start) * grow.value, center = burst.center)
     }
 }
 
-private val CallScreenColor = Color(0xFF2B3036)
 private const val BURST_HOLD_MILLIS = 1_500L
 
 /**

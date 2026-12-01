@@ -51,13 +51,13 @@ fun ReplyWithMessage(modifier: Modifier = Modifier) {
 
     Surface(
         shape = RoundedCornerShape(50),
-        color = Color.White.copy(alpha = 0.12f),
+        color = LocalCallPalette.current.fill,
         modifier = modifier.clickable { choosing = true },
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.AutoMirrored.Filled.Message, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(Icons.AutoMirrored.Filled.Message, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.reply_with_sms), color = Color.White, fontSize = 15.sp)
+            Text(stringResource(R.string.reply_with_sms), color = Ink, fontSize = 15.sp)
         }
     }
 

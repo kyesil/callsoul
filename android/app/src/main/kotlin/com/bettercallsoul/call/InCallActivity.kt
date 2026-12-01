@@ -7,6 +7,9 @@ import com.bettercallsoul.AppLook
 import android.content.Context
 import com.bettercallsoul.diag.DebugLog
 import android.os.Bundle
+import android.graphics.drawable.ColorDrawable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.toArgb
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -38,11 +41,14 @@ class InCallActivity : ComponentActivity() {
                 overridePendingTransition(0, 0)
             }
         }
-        // The call screens are dark on every theme, and so is everything that opens over them.
-        val bars = SystemBarStyle.dark(Color.TRANSPARENT)
+        // The call screens follow the app's theme; the window starts in their colour so nothing flashes.
+        val palette = callPalette(this)
+        window.setBackgroundDrawable(ColorDrawable(palette.window.toArgb()))
+        val bars = if (palette.dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         setContent {
-            BcsTheme(dark = true) {
+            BcsTheme(dark = palette.dark) {
+              CompositionLocalProvider(LocalCallPalette provides palette) {
                 val call by CallManager.call.collectAsStateWithLifecycle()
                 val ended by CallManager.ended.collectAsStateWithLifecycle()
                 val active = call
@@ -70,6 +76,7 @@ class InCallActivity : ComponentActivity() {
                     })
                     else -> LaunchedEffect(Unit) { finish() }
                 }
+              }
             }
         }
     }

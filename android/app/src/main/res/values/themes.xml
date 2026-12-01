@@ -5,7 +5,7 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
-    <!-- The call screen is dark on every theme, so it opens that way too. -->
+    <!-- The call screen sets its own window colour by the theme (see InCallActivity). -->
     <style name="Theme.BetterCallSoul.Call">
         <item name="android:windowBackground">@color/call_background</item>
     </style>

@@ -99,18 +99,18 @@ fun EndedScreen(ended: EndedCall, onClose: () -> Unit) {
         ) {
             Text(
                 stringResource(if (ended.failed) R.string.call_failed else R.string.call_ended),
-                color = Color(0xFFC9CDD2),
+                color = Soft,
                 fontSize = 16.sp,
             )
             Spacer(Modifier.height(24.dp))
-            Text(ended.caller.title, color = Color.White, fontSize = 36.sp, textAlign = TextAlign.Center)
+            Text(ended.caller.title, color = Ink, fontSize = 36.sp, textAlign = TextAlign.Center)
             ended.failureText?.let {
                 Spacer(Modifier.height(8.dp))
-                Text(it, color = Color(0xFFC9CDD2), fontSize = 15.sp, textAlign = TextAlign.Center)
+                Text(it, color = Soft, fontSize = 15.sp, textAlign = TextAlign.Center)
             }
             if (ended.durationSeconds > 0) {
                 Spacer(Modifier.height(6.dp))
-                Text(formatDuration(ended.durationSeconds), color = Color(0xFFC9CDD2), fontSize = 16.sp)
+                Text(formatDuration(ended.durationSeconds), color = Soft, fontSize = 16.sp)
             }
             if (!ended.caller.isContact && number.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
@@ -141,7 +141,7 @@ fun EndedScreen(ended: EndedCall, onClose: () -> Unit) {
             }
             FilledIconButton(
                 onClick = onClose,
-                colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.White.copy(alpha = 0.18f), contentColor = Color.White),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = LocalCallPalette.current.fill, contentColor = Ink),
                 modifier = Modifier.align(Alignment.CenterHorizontally).size(56.dp),
             ) {
                 Icon(Icons.Filled.Check, stringResource(R.string.action_done), modifier = Modifier.size(28.dp))
@@ -160,9 +160,9 @@ fun EndedScreen(ended: EndedCall, onClose: () -> Unit) {
 @Composable
 private fun EndedAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     TextButton(onClick = onClick) {
-        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
-        Text(label, color = Color.White)
+        Text(label, color = Ink)
     }
 }
 
