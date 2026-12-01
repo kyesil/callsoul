@@ -24,6 +24,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.viewModels
 import androidx.lifecycle.ViewModel
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import com.bettercallsoul.ui.PhoneWidth
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
@@ -115,7 +121,7 @@ class MainActivity : ComponentActivity() {
         followFavorites()
         // Known before the first frame, so the question doesn't flash up for an app that already has the role.
         isDefaultDialer = holdsDialerRole()
-        askForDefault = !container.defaultPhoneAsked
+        askForDefault = !container.defaultPhoneAsked && canBeDialer
         // Known before the first frame too, so the welcome doesn't flash up for an app already set up.
         permissionsGranted = REQUIRED_PERMISSIONS.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
         container.noteSetupStart(alreadySetUp = permissionsGranted)
@@ -126,7 +132,8 @@ class MainActivity : ComponentActivity() {
                 val step = setupStep
                 if (step == null) {
                     MainScreen(
-                        isDefaultDialer = isDefaultDialer,
+                        // Without a phone line nothing asks to be the default phone app.
+                        isDefaultDialer = isDefaultDialer || !canBeDialer,
                         dialRequest = dialRequest,
                         onDialRequestHandled = { dialRequest = null },
                         missedRequest = missedRequest,
@@ -151,6 +158,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 } else {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { PhoneWidth {
                     SetupScreen(
                         step = step,
                         roleDeclined = roleDeclined,
@@ -160,6 +168,7 @@ class MainActivity : ComponentActivity() {
                         onAccept = ::acceptStep,
                         onSkip = ::skipStep,
                     )
+                    } }
                 }
             }
         }
@@ -304,6 +313,9 @@ class MainActivity : ComponentActivity() {
 
     private fun holdsDialerRole() = getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_DIALER)
 
+    /** A tablet without a phone line has no default phone app to be: the setup skips that step. */
+    private val canBeDialer by lazy { getSystemService(RoleManager::class.java).isRoleAvailable(RoleManager.ROLE_DIALER) }
+
     /**
      * The welcome screen's step, in [SetupStep]'s order: the role, the permissions, then each of the
      * rest only while it is still needed and wasn't skipped. Back from a step's settings page with it
@@ -311,7 +323,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun refreshSetup() {
         setupStep = when {
-            !permissionsGranted -> if (isDefaultDialer) SetupStep.Permissions else SetupStep.Role
+            !permissionsGranted -> if (isDefaultDialer || !canBeDialer) SetupStep.Permissions else SetupStep.Role
             container.setupDone || !isDefaultDialer -> null
             !container.lockCallsAsked && !LockScreenCalls.allowed(this) -> SetupStep.LockCalls
             !container.whatsAppAccessAsked && !WhatsAppCallListener.hasAccess(this) &&

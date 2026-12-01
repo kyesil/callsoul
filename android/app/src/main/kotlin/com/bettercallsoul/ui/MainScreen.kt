@@ -291,6 +291,8 @@ fun MainScreen(
     val motion = LocalMotion.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+      // The burst below stays outside: it grows from the finger, in the window's coordinates.
+      PhoneWidth {
         Column(Modifier.fillMaxSize().statusBarsPadding().then(underPage)) {
             Crossfade(targetState = tab, animationSpec = if (motion) tween(180) else snap(), label = "tab", modifier = Modifier.weight(1f)) { tab ->
               // Each tab keeps its own scroll and state while another is shown.
@@ -400,6 +402,7 @@ fun MainScreen(
                 }
             }
         }
+      }
         burst?.let { CallBurstOverlay(it, onCovered = { CallManager.place(context, it.number) }, onFinished = { burst = null }) }
         scanResult?.let { result ->
             ScanResultBar(

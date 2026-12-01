@@ -1,3 +1,2 @@
-• The call screens now follow the app's theme, light or dark.
-• "Incoming call" is back at the top of the incoming call screen.
-• Ending a call before it connects no longer shows a dark screen on the way back to the app.
+• On tablets and foldables the screens keep a phone's width in the middle, in landscape and portrait.
+• Installs on tablets without a SIM too: contacts, call log, reminders and WhatsApp calls work there.

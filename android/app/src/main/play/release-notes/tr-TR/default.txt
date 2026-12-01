@@ -1,3 +1,2 @@
-• Arama ve konuşma ekranları artık uygulamanın temasına uyuyor: açık ya da koyu.
-• Gelen arama ekranının üstünde "Gelen arama" yazısı geri geldi.
-• Çalmadan kapatılan aramadan sonra uygulamaya dönerken görünen koyu geçiş ekranı giderildi.
+• Tabletlerde ve katlanabilir telefonlarda: ekranlar ortada telefon genişliğinde durur, yatay ve dikey çalışır.
+• SIM'siz tabletlere de kurulabilir: rehber, arama kayıtları, hatırlatmalar ve WhatsApp aramaları kullanılabilir.

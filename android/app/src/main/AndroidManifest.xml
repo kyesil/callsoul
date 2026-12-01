@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Also on tablets without a SIM and on screens that turn: the store would hide the app from them.
+         Without a phone line it still keeps the contacts, the call log and WhatsApp calls. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lets the pill move a WhatsApp call's sound to the speaker and back. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />

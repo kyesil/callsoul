@@ -1,6 +1,7 @@
 package com.bettercallsoul.call
 
 import androidx.compose.ui.draw.shadow
+import com.bettercallsoul.ui.PhoneWidth
 import com.bettercallsoul.ui.MuteToolbarIcon
 import com.bettercallsoul.personOf
 import com.bettercallsoul.ui.formatContactDate
@@ -160,15 +161,17 @@ import kotlinx.coroutines.delay
 
 
 @Composable
-fun CallBackdrop(content: @Composable BoxScope.() -> Unit) {
+fun CallBackdrop(overlay: @Composable BoxScope.() -> Unit = {}, content: @Composable BoxScope.() -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(LocalCallPalette.current.backdrop)
             .statusBarsPadding()
             .navigationBarsPadding(),
-        content = content,
-    )
+    ) {
+        PhoneWidth(content)
+        overlay()
+    }
 }
 
 @Composable
@@ -177,13 +180,13 @@ fun CallScreen(state: CallUiState) {
     // switch from ringing to talking happens under it.
     var reveal by remember { mutableStateOf<Reveal?>(null) }
     val motion = LocalMotion.current
-    CallBackdrop {
+    // The answer's circle covers the whole screen, not just the phone-wide middle of a tablet.
+    CallBackdrop(overlay = { reveal?.let { RevealOverlay(it, onFinished = { reveal = null }) } }) {
         when (state.phase) {
             CallPhase.SelectingAccount -> AccountPicker()
             CallPhase.Incoming -> IncomingCall(state.caller, state.mutedCaller, onAnswered = { center -> if (motion) reveal = Reveal(center) })
             else -> OngoingCall(state)
         }
-        reveal?.let { RevealOverlay(it, onFinished = { reveal = null }) }
     }
 }
 
