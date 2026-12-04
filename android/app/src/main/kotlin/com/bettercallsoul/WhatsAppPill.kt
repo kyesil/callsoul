@@ -11,6 +11,7 @@ import com.bettercallsoul.diag.DebugLog
 import com.bettercallsoul.island.CallOverlay
 import com.bettercallsoul.island.PillRoute
 import com.bettercallsoul.telecom.CallManager
+import com.bettercallsoul.telecom.DeviceRule
 import com.bettercallsoul.telecom.WhatsAppTelecomCalls
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -41,8 +42,18 @@ class WhatsAppPill(context: Context) {
     private val shown = MutableStateFlow<Shown?>(null)
     private val sound = this.context.getSystemService(AudioManager::class.java)
     private val device = MutableStateFlow(routeOf(currentDevice()))
-    private val deviceListener = AudioManager.OnCommunicationDeviceChangedListener { device.value = routeOf(it) }
+    private val deviceListener = AudioManager.OnCommunicationDeviceChangedListener {
+        device.value = routeOf(it)
+        if (onCall) followRules()
+    }
     private var switchable = false
+
+    /** A WhatsApp call is up, outside Telecom, so the device menu's rules are the pill's to follow. */
+    private var onCall = false
+
+    /** The user moved the sound from the pill: the rules leave it there until the call ends. */
+    private var userMoved = false
+    private var corrections = 0
 
     /** The communication device was chosen here, and has to be given back. */
     private var holdsDevice = false
@@ -65,6 +76,8 @@ class WhatsAppPill(context: Context) {
                 Triple(call?.takeIf { phoneCall == null }, viaTelecom, if (viaTelecom) audio.pillRoute else other)
             }.collect { (call, viaTelecom, route) ->
                 switchable = viaTelecom
+                val wasOnCall = onCall
+                onCall = call != null && !call.ringing && !viaTelecom
                 when {
                     call == null -> {
                         overlay.hide()
@@ -73,6 +86,7 @@ class WhatsAppPill(context: Context) {
                     call.ringing -> overlay.showRinging(call.title)
                     else -> overlay.show(call.connectedAt, route)
                 }
+                if (onCall && !wasOnCall) followRules()
             }
         }
     }
@@ -120,6 +134,7 @@ class WhatsAppPill(context: Context) {
      * the earpiece.
      */
     private fun toggleSpeaker() {
+        userMoved = true
         if (switchable) {
             CallManager.toggleSpeaker()
             return
@@ -150,10 +165,38 @@ class WhatsAppPill(context: Context) {
     }
 
     private fun letGoOfDevice() {
+        userMoved = false
+        corrections = 0
         if (!holdsDevice || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         sound.clearCommunicationDevice()
         holdsDevice = false
         DebugLog.i(TAG, "sound back to WhatsApp's choice")
+    }
+
+    /**
+     * The device menu's rules for a WhatsApp call: a device set to take every call gets it, one set to
+     * take none hands it to the ear. WhatsApp may pull the sound back; after a few tries it keeps it.
+     */
+    private fun followRules() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || userMoved || corrections >= MAX_CORRECTIONS) return
+        val devices = context.container.devices
+        if (!devices.rulesEnabled || !devices.whatsAppRules) return
+        fun ruleOf(info: AudioDeviceInfo) = if (routeOf(info) != PillRoute.Bluetooth) null
+        else devices.ruleFor(info.productName?.toString().orEmpty(), info.address.ifBlank { null })
+        val available = sound.availableCommunicationDevices
+        val current = sound.communicationDevice
+        val always = available.firstOrNull { ruleOf(it) == DeviceRule.Always }
+        val target = when {
+            always != null && current?.id != always.id -> always
+            current != null && ruleOf(current) == DeviceRule.Never ->
+                available.firstOrNull { routeOf(it) == PillRoute.Wired }
+                    ?: available.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+            else -> null
+        } ?: return
+        corrections++
+        val moved = sound.setCommunicationDevice(target)
+        holdsDevice = holdsDevice || moved
+        DebugLog.i(TAG, "rule: sound to ${routeOf(target)}: $moved")
     }
 
     /** The device the phone talks through, whoever chose it. Android 12 and up only. */
@@ -209,6 +252,7 @@ class WhatsAppPill(context: Context) {
     private companion object {
         const val TAG = "WhatsAppCalls"
         const val WHATSAPP_GREEN = 0xFF25D366.toInt()
+        const val MAX_CORRECTIONS = 3
 
         // The call style's extras, kept by name: the constants are newer than the oldest Android we run on.
         const val EXTRA_CALL_TYPE = "android.callType"

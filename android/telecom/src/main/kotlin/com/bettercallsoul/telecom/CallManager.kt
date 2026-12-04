@@ -70,12 +70,61 @@ data class AudioUiState(
     val onBluetooth: Boolean get() = routeType == AudioRouteType.Bluetooth
 }
 
+/** Why a call didn't go through or broke off: the screen says so while the network's tone plays. */
+enum class CallFailure {
+    Busy, NoSuchNumber, Unreachable, Congestion, NoService, SignalLost, AirplaneMode, SimError, Barred, Restricted,
+    EmergencyOnly, WifiCalling, LowBattery, Failed;
+
+    companion object {
+        /**
+         * The phone's own cause, which only system apps may read as a number, is named at the end of
+         * the reason ("…, BUSY"). Where it says nothing more, the coarse code decides.
+         */
+        fun of(code: Int?, reason: String?): CallFailure? {
+            val names = reason.orEmpty().split(',', ' ', '(', ')').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            NAMED.firstOrNull { (name, _) -> name in names }?.let { return it.second }
+            return when (code) {
+                DisconnectCause.BUSY -> Busy
+                DisconnectCause.RESTRICTED -> Restricted
+                DisconnectCause.ERROR -> Failed
+                else -> null
+            }
+        }
+
+        private val NAMED = listOf(
+            "BUSY" to Busy,
+            "INVALID_NUMBER" to NoSuchNumber,
+            "UNOBTAINABLE_NUMBER" to NoSuchNumber,
+            "NO_PHONE_NUMBER_SUPPLIED" to NoSuchNumber,
+            "NUMBER_UNREACHABLE" to Unreachable,
+            "SERVER_UNREACHABLE" to Unreachable,
+            "CONGESTION" to Congestion,
+            "OUT_OF_SERVICE" to NoService,
+            "OUT_OF_NETWORK" to NoService,
+            "LOST_SIGNAL" to SignalLost,
+            "WIFI_LOST" to SignalLost,
+            "POWER_OFF" to AirplaneMode,
+            "ICC_ERROR" to SimError,
+            "CALL_BARRED" to Barred,
+            "FDN_BLOCKED" to Barred,
+            "CS_RESTRICTED_NORMAL" to EmergencyOnly,
+            "CS_RESTRICTED" to Restricted,
+            "IMS_ACCESS_BLOCKED" to Restricted,
+            "WFC_SERVICE_NOT_AVAILABLE_IN_THIS_LOCATION" to WifiCalling,
+            "LOW_BATTERY" to LowBattery,
+            "DIAL_LOW_BATTERY" to LowBattery,
+        )
+    }
+}
+
 data class EndedCall(
     val caller: CallerInfo,
     val durationSeconds: Long,
-    val failed: Boolean,
+    val failure: CallFailure?,
     val failureText: String?,
-)
+) {
+    val failed: Boolean get() = failure != null
+}
 
 /** The single source of truth for calls. The service feeds it, the screens read and command it. */
 object CallManager {
@@ -84,6 +133,7 @@ object CallManager {
     private const val TAG = "Call"
     private const val AUDIO = "Audio"
     private const val QUIET_ECHO_MILLIS = 1_500L
+    private const val MAX_CORRECTIONS = 4
 
     /** How long after the ringer is quieted the screen is watched for the power key turning it off. */
     private const val POWER_KEY_MILLIS = 1_000L
@@ -114,6 +164,20 @@ object CallManager {
     /** The user's choice that a volume key pressed while a call rings turns it down, not only quiets it. */
     internal var declineOnKey: () -> Boolean = { false }
         private set
+
+    /** The device menu: rules for Bluetooth devices and for calls in the car. */
+    private var devices: CallDevices = CallDevices.None
+    private val routeGuard = RouteGuard()
+
+    /** The user picked where the sound goes during this call: the device rules leave it there. */
+    private var userPicked = false
+
+    /** How often the rules moved this call's sound, so they never fight Telecom for long. */
+    private var corrections = 0
+
+    /** The Bluetooth device the sound has gone through since [usedSince], for the device menu. */
+    private var usedRoute: AudioRoute? = null
+    private var usedSince = 0L
 
     /** Whether the user muted this number on its page for a while. */
     internal var isMuted: (String) -> Boolean = { false }
@@ -167,6 +231,7 @@ object CallManager {
         declineOnKey: () -> Boolean = { false },
         silentInUse: () -> Boolean = { false },
         isMuted: (String) -> Boolean = { false },
+        devices: CallDevices = CallDevices.None,
     ) {
         this.directory = directory
         this.silentWhenFaceDown = silentWhenFaceDown
@@ -177,6 +242,7 @@ object CallManager {
         this.declineOnKey = declineOnKey
         this.silentInUse = silentInUse
         this.isMuted = isMuted
+        this.devices = devices
     }
 
     @SuppressLint("MissingPermission") // The app opens only once the phone permission is granted.
@@ -195,12 +261,21 @@ object CallManager {
         routes = emptyList()
         currentRoute = null
         routeBeforeSpeaker = null
+        routeGuard.reset()
+        noteUse()
+        userPicked = false
+        corrections = 0
         // The next call starts without knowing its route, so the proximity lock waits for Telecom.
         _audio.value = AudioUiState()
     }
 
     internal fun onCallAdded(call: Call) {
         _ended.value = null
+        if (calls.isEmpty()) {
+            userPicked = false
+            corrections = 0
+            routeGuard.newCall()
+        }
         calls += call
         call.registerCallback(callback)
         val number = numberOf(call)
@@ -208,6 +283,7 @@ object CallManager {
         callers[call] = CallerInfo(number = number, title = number)
         publish()
         if (isConference(call)) return
+        whileDriving(call)
         scope.launch {
             val local = directory.local(number)
             callers[call] = local
@@ -226,6 +302,7 @@ object CallManager {
         val caller = callers.remove(call)
         calls -= call
         if (calls.isEmpty() && caller != null && !isConference(call)) _ended.value = endedOf(call, caller)
+        if (calls.isEmpty()) noteUse()
         publish()
     }
 
@@ -233,15 +310,110 @@ object CallManager {
 
     internal fun onRouteChanged(route: AudioRoute) {
         DebugLog.i(AUDIO, "route -> ${routeName(route)}")
+        val before = currentRoute
         currentRoute = route
         if (route.type != AudioRouteType.Speaker) routeBeforeSpeaker = route
         publishAudio()
+        if (route != before) noteUse()
+        if (calls.isEmpty()) return
+        if (route.type == AudioRouteType.Bluetooth && usedRoute == null) {
+            usedRoute = route
+            usedSince = System.currentTimeMillis()
+        }
+        followRules(before, route)
+    }
+
+    /**
+     * The device menu's rules, once Telecom has moved the sound. A device's own rule comes first, the
+     * general one after; what the user picks on the call screen stays.
+     */
+    private fun followRules(before: AudioRoute?, route: AudioRoute) {
+        if (corrections >= MAX_CORRECTIONS) return
+        val rule = ruleOf(route)
+        val keep = rule == DeviceRule.KeepCall || (rule == null && devices.keepRoute)
+        val target = when {
+            rule == DeviceRule.Never && !routeGuard.askedRecently(route.id) -> {
+                DebugLog.i(AUDIO, "rule: ${routeName(route)} never takes calls")
+                before?.takeIf { it != route && it in routes && ruleOf(it) != DeviceRule.Never } ?: nearest()
+            }
+            before != null && route.type == AudioRouteType.Bluetooth &&
+                routeGuard.shouldReturn(before.id, route.id, toBluetooth = true, enabled = keep) -> {
+                DebugLog.i(AUDIO, "rule: a Bluetooth device joined mid-call, back to ${routeName(before)}")
+                routes.firstOrNull { it == before } ?: before
+            }
+            // A headset that drops leaves the call at the ear, not on the speaker.
+            devices.rulesEnabled && before?.type == AudioRouteType.Bluetooth && route.type == AudioRouteType.Speaker &&
+                before !in routes && !routeGuard.askedRecently(route.id) -> {
+                DebugLog.i(AUDIO, "rule: the headset went, to the ear rather than the speaker")
+                nearest()
+            }
+            else -> alwaysRoute()?.takeIf { it != route }
+        } ?: return
+        if (target == route) return
+        corrections++
+        route(target)
+    }
+
+    /** The device the user wants every call on, when it is there and the user hasn't picked another. */
+    private fun alwaysRoute(): AudioRoute? =
+        if (userPicked) null else routes.firstOrNull { it.type == AudioRouteType.Bluetooth && ruleOf(it) == DeviceRule.Always }
+
+    private fun nearest(): AudioRoute? =
+        routes.firstOrNull { it.type == AudioRouteType.Wired } ?: routes.firstOrNull { it.type == AudioRouteType.Earpiece }
+
+    private fun ruleOf(route: AudioRoute): DeviceRule? =
+        if (route.type == AudioRouteType.Bluetooth) devices.ruleFor(route.name, route.address) else null
+
+    /** Time on a Bluetooth device goes to the device menu once the sound leaves it or the call ends. */
+    private fun noteUse() {
+        val route = usedRoute ?: return
+        usedRoute = null
+        val seconds = (System.currentTimeMillis() - usedSince) / 1000
+        if (seconds > 0) devices.used(route.name, route.address, seconds)
+    }
+
+    /**
+     * A call that rings in the car: with the user's choice it is answered, or turned down with a text,
+     * after a few seconds, unless the phone was picked up first. Not while another call is on.
+     */
+    private fun whileDriving(call: Call) {
+        if (call.currentState != Call.STATE_RINGING || calls.size > 1) return
+        val action = devices.drivingAction
+        if (action == DrivingAction.Nothing) return
+        val inCar = devices.driving() || routes.any { it.type == AudioRouteType.Bluetooth && devices.isCar(it.name, it.address) }
+        DebugLog.i(TAG, "ringing, driving=$inCar, action=$action")
+        if (!inCar) return
+        scope.launch {
+            kotlinx.coroutines.delay(devices.drivingDelaySeconds * 1000L)
+            if (call.currentState != Call.STATE_RINGING || calls.size > 1) return@launch
+            when (action) {
+                DrivingAction.Answer -> {
+                    DebugLog.i(TAG, "driving: answered")
+                    call.answer(0)
+                }
+                DrivingAction.DeclineWithMessage -> {
+                    DebugLog.i(TAG, "driving: declined with a text")
+                    call.reject(true, devices.drivingMessage)
+                }
+                DrivingAction.Nothing -> Unit
+            }
+        }
     }
 
     internal fun onRoutesChanged(available: List<AudioRoute>) {
         DebugLog.i(AUDIO, "available: ${available.joinToString { routeName(it) }}")
         routes = available
+        val bluetooth = available.filter { it.type == AudioRouteType.Bluetooth }.map { it.id }.toSet()
+        routeGuard.onAvailable(available.map { it.id }, { it in bluetooth }, inCall = calls.isNotEmpty() && currentRoute != null)
         publishAudio()
+        // A device the user wants every call on came within reach.
+        val now = currentRoute ?: return
+        if (calls.isEmpty() || !devices.rulesEnabled || corrections >= MAX_CORRECTIONS) return
+        alwaysRoute()?.takeIf { it != now }?.let {
+            DebugLog.i(AUDIO, "rule: ${routeName(it)} takes every call")
+            corrections++
+            route(it)
+        }
     }
 
     internal fun onMuteChanged(muted: Boolean) {
@@ -360,6 +532,7 @@ object CallManager {
     /** One tap leaves any route, Bluetooth included, for the speaker; the next tap goes back. */
     fun toggleSpeaker() {
         DebugLog.i(AUDIO, "speaker toggle")
+        userPicked = true
         val target = if (_audio.value.speakerOn) {
             routeBeforeSpeaker?.takeIf { it in routes }
                 ?: routes.firstOrNull { it.type == AudioRouteType.Bluetooth }
@@ -373,6 +546,7 @@ object CallManager {
     /** Off Bluetooth this goes to the first device; the screen asks first when there are several. */
     fun toggleBluetooth() {
         DebugLog.i(AUDIO, "bluetooth toggle")
+        userPicked = true
         route(
             if (_audio.value.onBluetooth) {
                 routes.firstOrNull { it.type == AudioRouteType.Earpiece }
@@ -384,6 +558,7 @@ object CallManager {
     }
 
     fun selectBluetooth(device: AudioDevice) {
+        userPicked = true
         route(routes.firstOrNull { it.id == device.id })
     }
 
@@ -394,6 +569,7 @@ object CallManager {
             return
         }
         DebugLog.i(AUDIO, "request ${routeName(target)}")
+        routeGuard.onAsked(target.id)
         if (Build.VERSION.SDK_INT >= 34) EndpointRoutes.request(service, target) else LegacyRoutes.request(service, target)
     }
 
@@ -517,7 +693,7 @@ object CallManager {
         return EndedCall(
             caller = caller,
             durationSeconds = if (connectedAt > 0) (System.currentTimeMillis() - connectedAt) / 1000 else 0,
-            failed = cause?.code == DisconnectCause.ERROR,
+            failure = CallFailure.of(cause?.code, cause?.reason),
             failureText = cause?.description?.toString()?.ifBlank { null },
         )
     }

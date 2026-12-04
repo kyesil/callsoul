@@ -79,6 +79,7 @@ class AppContainer(context: Context) {
     val history = CallHistory(context, store) { historyDays }
     val whatsApp = WhatsAppCallLog(store, callLog, contacts) { historyDays }
     val muted = MutedCallers(context)
+    val devices = BluetoothDevices(context, context.getString(R.string.driving_message_default))
     val reminders = Reminders(context)
 
     /** How many days of calls the app keeps on the phone; a year unless the user picks otherwise. */
@@ -147,7 +148,8 @@ class AppContainer(context: Context) {
 
     /** The home screen icon chosen in Settings; see [LauncherIcons]. */
     var launcherIcon by mutableStateOf(
-        LauncherIcon.entries.firstOrNull { it.name == prefs.getString(KEY_LAUNCHER_ICON, null) } ?: LauncherIcon.Glass,
+        // "Glass" was the first icon, which is gone: it shows the white one now, as does anything unknown.
+        LauncherIcon.entries.firstOrNull { it.name == prefs.getString(KEY_LAUNCHER_ICON, null) } ?: LauncherIcon.Clear,
     )
         private set
 
@@ -436,6 +438,11 @@ class AppContainer(context: Context) {
         get() = prefs.getBoolean(KEY_TONE_END, false)
         set(value) = prefs.edit { putBoolean(KEY_TONE_END, value) }
 
+    /** The missed-call notification comes without a sound, for every caller. */
+    var missedSilent: Boolean
+        get() = prefs.getBoolean(KEY_MISSED_SILENT, false)
+        set(value) = prefs.edit { putBoolean(KEY_MISSED_SILENT, value) }
+
     /** A volume key pressed while a call rings turns it down, instead of only quieting it. */
     var declineOnKey: Boolean
         get() = prefs.getBoolean(KEY_DECLINE_ON_KEY, false)
@@ -569,6 +576,7 @@ class AppContainer(context: Context) {
         const val KEY_THEME = "theme"
         const val KEY_TONE_END = "tone_on_end"
         const val KEY_DECLINE_ON_KEY = "decline_on_key"
+        const val KEY_MISSED_SILENT = "missed_silent"
         const val KEY_KEPT_APART = "duplicates_kept_apart"
         const val KEY_ANIMATIONS = "animations"
         const val KEY_QUICK_MENU = "quick_menu"
@@ -615,6 +623,7 @@ class BcsApp : Application() {
         super.onCreate()
         AppLook.matchFormats(this)
         container = AppContainer(this)
+        LauncherIcons.moveOld(this)
         DebugLog.init(this) { container.debugLogEnabled }
         DebugLog.i("App", "start ${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_TYPE})")
         CallManager.init(
@@ -627,6 +636,7 @@ class BcsApp : Application() {
             declineOnKey = { container.declineOnKey },
             silentInUse = { container.silentInUse },
             isMuted = { number -> container.muted.isMuted(number) },
+            devices = container.devices,
         )
         WhatsAppTelecomCalls.init { call -> if (container.whatsAppCallsEnabled) container.whatsApp.save(call) }
         CallChannels.create(this, getString(R.string.channel_incoming), getString(R.string.channel_ongoing))

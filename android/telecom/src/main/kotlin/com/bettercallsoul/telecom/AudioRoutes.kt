@@ -16,7 +16,7 @@ enum class AudioRouteType { Earpiece, Speaker, Bluetooth, Wired, Other }
  * A place the call's sound can go, the same on every Android version. [native] is what the version
  * needs to go there: a CallEndpoint from Android 14, before that a route constant or a BluetoothDevice.
  */
-internal class AudioRoute(val type: AudioRouteType, val id: String, val name: String, val native: Any?) {
+internal class AudioRoute(val type: AudioRouteType, val id: String, val name: String, val native: Any?, val address: String? = null) {
     override fun equals(other: Any?) = other is AudioRoute && other.id == id
     override fun hashCode() = id.hashCode()
 }
@@ -86,6 +86,6 @@ internal object LegacyRoutes {
     @SuppressLint("MissingPermission") // Without the permission the name is simply left out.
     private fun device(device: BluetoothDevice): AudioRoute {
         val name = runCatching { device.name }.getOrNull() ?: BLUETOOTH
-        return AudioRoute(AudioRouteType.Bluetooth, device.address, name, device)
+        return AudioRoute(AudioRouteType.Bluetooth, device.address, name, device, address = device.address)
     }
 }

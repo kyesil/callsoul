@@ -117,8 +117,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
@@ -126,6 +128,7 @@ import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.SmartButton
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -196,6 +199,17 @@ fun SettingsScreen(isDefaultDialer: Boolean, onRequestDefault: () -> Unit, onBac
         SettingEntry(SettingsGroup.Calls, listOf(R.string.settings_replies_title, R.string.settings_replies_body)) { QuickReplySettings() },
         SettingEntry(SettingsGroup.Calls, listOf(R.string.key_decline_title, R.string.key_decline_body)) { KeySettings() },
         SettingEntry(SettingsGroup.Calls, listOf(R.string.tone_connect_title, R.string.tone_connect_body, R.string.tone_end_title, R.string.tone_end_body)) { ToneSettings() },
+        SettingEntry(SettingsGroup.Calls, listOf(R.string.missed_silent_title, R.string.missed_silent_body)) {
+            val app = LocalContext.current.container
+            var silent by remember { mutableStateOf(app.missedSilent) }
+            SwitchCard(R.string.missed_silent_title, R.string.missed_silent_body, silent) {
+                silent = it
+                app.missedSilent = it
+            }
+        },
+        SettingEntry(SettingsGroup.Calls, listOf(R.string.devices_title, R.string.devices_body, R.string.keep_route_title, R.string.driving_title)) {
+            LinkCard(Icons.Outlined.Bluetooth, R.string.devices_title, R.string.devices_body) { onOpen(Route.Devices) }
+        },
         SettingEntry(SettingsGroup.Calls, listOf(R.string.dnd_title, R.string.dnd_body)) { DndSettings() },
         SettingEntry(SettingsGroup.Contacts, listOf(R.string.dup_title, R.string.dup_body)) {
             LinkCard(Icons.Outlined.JoinInner, R.string.dup_title, R.string.dup_body) { onOpen(Route.Duplicates) }
@@ -232,7 +246,7 @@ fun SettingsScreen(isDefaultDialer: Boolean, onRequestDefault: () -> Unit, onBac
         SettingEntry(SettingsGroup.Storage, listOf(R.string.settings_history_title, R.string.settings_history_body)) { HistorySettings() },
         SettingEntry(SettingsGroup.Storage, listOf(R.string.settings_backup_title, R.string.settings_backup_body)) { BackupSettings() },
         SettingEntry(SettingsGroup.About, listOf(R.string.settings_log_title, R.string.settings_log_body)) { DebugLogSettings(isDefaultDialer) },
-        SettingEntry(SettingsGroup.About, listOf(R.string.about_title, R.string.about_developer, R.string.about_source, R.string.about_license, R.string.about_open_source)) { About() },
+        SettingEntry(SettingsGroup.About, listOf(R.string.about_title, R.string.about_developer, R.string.about_source, R.string.about_license, R.string.about_open_source, R.string.about_support)) { About() },
     )
 
     // Each page starts at its top.
@@ -326,7 +340,7 @@ private fun GroupRow(group: SettingsGroup, summary: String, onClick: () -> Unit)
 
 /** A setting that is one switch, with its name and a line on what it does. */
 @Composable
-private fun SwitchCard(title: Int, body: Int, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+internal fun SwitchCard(title: Int, body: Int, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Card {
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -1225,6 +1239,12 @@ private fun About() {
             LinkRow(stringResource(R.string.about_source), "github.com/kyesil/callsoul", SOURCE_URL)
             LinkRow(stringResource(R.string.about_license), "GPL-3.0", "$SOURCE_URL/blob/main/LICENSE")
             Text(stringResource(R.string.about_open_source), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.about_support_body), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, DONATE_URL.toUri())) }) {
+                Icon(Icons.Outlined.FavoriteBorder, contentDescription = null, tint = EndRed, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.about_support))
+            }
             // A missing feature: a review on Play, or an issue on GitHub.
             Text(stringResource(R.string.about_feedback), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LinkRow("Google Play", stringResource(R.string.about_review), PLAY_URL)
@@ -1236,6 +1256,9 @@ private fun About() {
 
 /** Where the app's code is published, under the GPL. */
 private const val SOURCE_URL = "https://github.com/kyesil/callsoul"
+
+/** The support page; the site sends it on and notes that the visit came from the app. */
+private const val DONATE_URL = "https://callsoul.yesil.dev/donate?from=app"
 
 /** The app's page on Google Play, where reviews are written. */
 private const val PLAY_URL = "https://play.google.com/store/apps/details?id=dev.yesil.callsoul"

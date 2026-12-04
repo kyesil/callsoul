@@ -56,6 +56,7 @@ import com.bettercallsoul.spam.PhoneNumbers
 import com.bettercallsoul.spam.SpamCategory
 import com.bettercallsoul.spam.SpamReport
 import com.bettercallsoul.telecom.CallerDirectory
+import com.bettercallsoul.telecom.CallFailure
 import com.bettercallsoul.telecom.EndedCall
 import com.bettercallsoul.ui.Card
 import com.bettercallsoul.ui.CompactTextField
@@ -97,14 +98,30 @@ fun EndedScreen(ended: EndedCall, onClose: () -> Unit) {
             modifier = Modifier.fillMaxWidth().padding(top = 56.dp, start = 24.dp, end = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                stringResource(if (ended.failed) R.string.call_failed else R.string.call_ended),
-                color = Soft,
-                fontSize = 16.sp,
+            val headline = stringResource(
+                when (ended.failure) {
+                    CallFailure.Busy -> R.string.call_busy
+                    CallFailure.NoSuchNumber -> R.string.call_no_such_number
+                    CallFailure.Unreachable -> R.string.call_unreachable
+                    CallFailure.Congestion -> R.string.call_congestion
+                    CallFailure.NoService -> R.string.call_no_service
+                    CallFailure.SignalLost -> R.string.call_signal_lost
+                    CallFailure.AirplaneMode -> R.string.call_airplane
+                    CallFailure.SimError -> R.string.call_sim_error
+                    CallFailure.Barred -> R.string.call_barred
+                    CallFailure.Restricted -> R.string.call_restricted
+                    CallFailure.EmergencyOnly -> R.string.call_emergency_only
+                    CallFailure.WifiCalling -> R.string.call_wifi_failed
+                    CallFailure.LowBattery -> R.string.call_low_battery
+                    CallFailure.Failed -> R.string.call_failed
+                    null -> R.string.call_ended
+                },
             )
+            Text(headline, color = Soft, fontSize = 16.sp)
             Spacer(Modifier.height(24.dp))
             Text(ended.caller.title, color = Ink, fontSize = 36.sp, textAlign = TextAlign.Center)
-            ended.failureText?.let {
+            // The phone's own words only where the line above couldn't say more than "failed".
+            ended.failureText?.takeIf { ended.failure == CallFailure.Failed && !it.trim().equals(headline, ignoreCase = true) }?.let {
                 Spacer(Modifier.height(8.dp))
                 Text(it, color = Soft, fontSize = 15.sp, textAlign = TextAlign.Center)
             }

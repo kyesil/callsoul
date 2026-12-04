@@ -62,6 +62,7 @@ class MissedCallReceiver : BroadcastReceiver() {
         const val ACTION_OPEN_MISSED = "com.bettercallsoul.action.OPEN_MISSED"
         const val EXTRA_NUMBER = "number"
         private const val GROUP = "missed_calls"
+        private const val GROUP_QUIET = "missed_calls_quiet"
         private const val TAG_PREFIX = "missed:"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val lock = Mutex()
@@ -156,7 +157,7 @@ class MissedCallReceiver : BroadcastReceiver() {
             val manager = context.getSystemService(NotificationManager::class.java)
             if (calls.isEmpty()) {
                 // Nothing readable in the log: fall back to Telecom's own count.
-                if (count > 0) manager.notify(ID, summary(context, count, emptyList(), single = true))
+                if (count > 0) manager.notify(ID, summary(context, count, emptyList(), single = true, quiet = app.missedSilent))
                 return@withLock
             }
             val people = calls.groupBy { keyOf(it.number) }.values.toList()
@@ -176,6 +177,8 @@ class MissedCallReceiver : BroadcastReceiver() {
                     context.getString(R.string.missed_rang, context.getString(R.string.ring_seconds, it.toInt()))
                 } ?: context.getString(R.string.missed_call)
                 val mutedUntil = number.takeIf(String::isNotBlank)?.let { app.muted.until(listOf(it)) }
+                // A muted caller's call rang without sound, so the notice of it comes quietly too.
+                val quiet = mutedUntil != null || app.missedSilent
                 val tag = TAG_PREFIX + keyOf(number)
                 shownTags += tag
                 lines += "$title · $text"
@@ -189,9 +192,11 @@ class MissedCallReceiver : BroadcastReceiver() {
                     .setShowWhen(true)
                     .setAutoCancel(true)
                     // Only the caller who just called makes a sound; the others are only brought up to date.
-                    .setOnlyAlertOnce(!(alert && last.id == newest))
+                    .setOnlyAlertOnce(quiet || !(alert && last.id == newest))
                     .setContentIntent(openIntent(context, number))
                     .setDeleteIntent(MissedCallActions.intent(context, MissedCallActions.ACTION_SEEN, number))
+                // A notification in a group that leaves the sound to its summary makes none of its own.
+                if (quiet) builder.setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
                 info?.photoUri?.let { photo(context, it) }?.let { builder.setLargeIcon(Icon.createWithBitmap(it)) }
                 if (number.isNotBlank()) {
                     fun button(label: Int, action: String) = builder.addAction(
@@ -211,7 +216,7 @@ class MissedCallReceiver : BroadcastReceiver() {
             if (people.size > 1) manager.notify(ID, summary(context, calls.size, lines, single = false))
         }
 
-        private fun summary(context: Context, count: Int, lines: List<String>, single: Boolean): Notification {
+        private fun summary(context: Context, count: Int, lines: List<String>, single: Boolean, quiet: Boolean = false): Notification {
             val title = context.resources.getQuantityString(R.plurals.missed_calls, count, count)
             val builder = Notification.Builder(context, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_notify_missed_call)
@@ -221,6 +226,7 @@ class MissedCallReceiver : BroadcastReceiver() {
                 .setDeleteIntent(MissedCallActions.intent(context, MissedCallActions.ACTION_SEEN_ALL, ""))
                 .setAutoCancel(true)
                 .setShowWhen(true)
+            if (single && quiet) builder.setGroup(GROUP_QUIET).setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY)
             if (!single) {
                 builder.setGroup(GROUP).setGroupSummary(true)
                     .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)

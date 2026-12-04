@@ -11,6 +11,10 @@
     {
       "source": "/delete-data",
       "destination": "/api/delete-data"
+    },
+    {
+      "source": "/donate",
+      "destination": "/api/donate"
     }
   ]
 }

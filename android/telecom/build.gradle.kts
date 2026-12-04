@@ -21,4 +21,5 @@ dependencies {
     implementation(project(":island"))
     implementation(project(":diag"))
     implementation(libs.androidx.core.ktx)
+    testImplementation(kotlin("test-junit"))
 }

@@ -69,9 +69,19 @@ PICTURES = {
         [("17c-contacts-settings", (0, 1370, 1280, 1760))],
     ],
     "17-block": [[("18-block", (0, 840, 1280, 1180))], [("18-block", (0, 1660, 1280, 2120))]],
+    # Captured at 1080 x 2400.
+    "18-bluetooth": [
+        [("32-bt", (0, 530, 1080, 1460))],
+        [("32b-bt-list", (0, 570, 1080, 2340)), ("32c-bt-device", (120, 425, 960, 2038))],
+    ],
+    "19-more": [
+        [("33-ended-busy", (0, 220, 1080, 560))],
+        [("34-missed-silent", (0, 715, 1080, 1050))],
+        [("21-recents-wa", (0, 700, 1080, 1590))],
+    ],
 }
 # Where a language's capture lays out differently.
-OVERRIDES = {}
+OVERRIDES = {("en", "32c-bt-device"): (120, 455, 960, 2010)}
 
 
 def settings_rows(lang):

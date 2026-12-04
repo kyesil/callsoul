@@ -28,7 +28,7 @@ TEXT = {
         "ring_note": "Kişinin fotoğrafı ve tek dokunuşla geri arama bildirimde",
         "icons": "Dört simgeden birini seç",
         "call": "Arayan hakkında her şey bir bakışta",
-        "stats": "İstatistikler: haftalık, aylık, yıllık ve hepsi",
+        "stats": "Gelişmiş Bluetooth yönetimi ve istatistikler",
         "pill": "Arama hapı işini bölmez",
         "pill_labels": ["Gelen arama", "Konuşmada"],
         "t9": "T9 ve numara arama",
@@ -45,7 +45,7 @@ TEXT = {
         "ring_note": "The caller's photo and one-tap call back, right in the notification",
         "icons": "Pick one of four icons",
         "call": "Everything about the caller at a glance",
-        "stats": "Statistics: weekly, monthly, yearly and all",
+        "stats": "Advanced Bluetooth management and statistics",
         "pill": "The call pill never gets in your way",
         "pill_labels": ["Incoming", "In a call"],
         "t9": "T9 and number search",
@@ -310,5 +310,6 @@ if __name__ == "__main__":
         pill(lang)
         call_screens(lang)
         spam(lang)
-        two_phones(lang, "8-stats", TEXT[lang]["stats"], "27-stats", "27-stats-list")
+        # The Bluetooth menu in front of the statistics.
+        two_phones(lang, "8-stats", TEXT[lang]["stats"], "27-stats", "32-bt")
         print(lang)

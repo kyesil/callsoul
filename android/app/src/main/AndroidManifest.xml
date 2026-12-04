@@ -71,7 +71,9 @@
                 <data android:mimeType="vnd.android.cursor.item/person" />
             </intent-filter>
         </activity>
-        <!-- The home screen entry: one alias per icon choice, only the chosen one enabled (see LauncherIcons). -->
+        <!-- The home screen entry: one alias per icon choice, only the chosen one enabled (see LauncherIcons).
+             .LauncherGlass is the white icon now, the first one enabled; the glass icon is gone. .LauncherClear
+             stays only so that a phone where it was chosen can be moved to .LauncherGlass. -->
         <activity-alias android:name=".LauncherGlass" android:targetActivity=".MainActivity" android:exported="true"
             android:icon="@mipmap/ic_launcher" android:enabled="true">
             <intent-filter>
@@ -95,6 +97,13 @@
         </activity-alias>
         <activity-alias android:name=".LauncherBlue" android:targetActivity=".MainActivity" android:exported="true"
             android:icon="@mipmap/ic_launcher_blue" android:enabled="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name=".LauncherOrange" android:targetActivity=".MainActivity" android:exported="true"
+            android:icon="@mipmap/ic_launcher_orange" android:enabled="false">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

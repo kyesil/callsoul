@@ -109,6 +109,7 @@ sealed interface Route {
     data object Duplicates : Route
     data object MoveContacts : Route
     data object ExportContacts : Route
+    data object Devices : Route
 
     /** A new contact filled from the business card in a scanned QR code; [raw] is the code's text. */
     data class ScannedContact(val raw: String) : Route
@@ -130,6 +131,7 @@ private fun Route.key(): String = when (this) {
     Route.Duplicates -> "duplicates"
     Route.MoveContacts -> "move-contacts"
     Route.ExportContacts -> "export-contacts"
+    Route.Devices -> "devices"
     is Route.ScannedContact -> "scan:$raw"
 }
 
@@ -153,6 +155,7 @@ private val RouteStackSaver = listSaver<SnapshotStateList<Route>, String>(
                 "duplicates" -> Route.Duplicates
                 "move-contacts" -> Route.MoveContacts
                 "export-contacts" -> Route.ExportContacts
+                "devices" -> Route.Devices
                 "scan" -> Route.ScannedContact(value)
                 else -> null
             }
@@ -397,6 +400,7 @@ fun MainScreen(
                     Route.Duplicates -> DuplicatesScreen(onOpen = open, onBack = back)
                     Route.MoveContacts -> MoveContactsScreen(onBack = back)
                     Route.ExportContacts -> ExportContactsScreen(onBack = back)
+                    Route.Devices -> DevicesScreen(onBack = back)
                     is Route.ScannedContact -> ContactEditorScreen(null, null, scanned = route.raw, onDone = back)
                     }
                 }

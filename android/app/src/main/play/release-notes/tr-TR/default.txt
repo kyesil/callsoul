@@ -1,2 +1,5 @@
-• Tabletlerde ve katlanabilir telefonlarda: ekranlar ortada telefon genişliğinde durur, yatay ve dikey çalışır.
-• SIM'siz tabletlere de kurulabilir: rehber, arama kayıtları, hatırlatmalar ve WhatsApp aramaları kullanılabilir.
+• Bluetooth yönetimi: her kulaklığa, arabaya ve saate kendi kuralı; arama ortasında bağlanan cihaz sesi kapmaz.
+• Sürüş: arabadayken gelen aramayı otomatik cevapla ya da mesajla reddet.
+• Arama kurulamazsa nedeni ekranda: hat meşgul, şebeke yok, uçak modu ve diğerleri.
+• Cevapsız arama bildirimi istersen sessiz; susturduğun kişilerinki her zaman sessiz.
+• Yeni turuncu simge, beyaz simge varsayılan; Hakkında'da destek ol.

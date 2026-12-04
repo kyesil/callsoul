@@ -1,2 +1,5 @@
-• On tablets and foldables the screens keep a phone's width in the middle, in landscape and portrait.
-• Installs on tablets without a SIM too: contacts, call log, reminders and WhatsApp calls work there.
+• Bluetooth management: a rule for each headset, car and watch; a device that connects mid-call doesn't take the sound.
+• Driving: in the car, answer calls by themselves or decline them with a text.
+• When a call can't go through, the screen says why: line busy, no network, airplane mode and more.
+• Missed-call notifications can come quietly; those of muted callers always do.
+• A new orange icon, white is the default; support the app from About.

@@ -17,6 +17,7 @@ import com.bettercallsoul.telecom.CallPhase
 import com.bettercallsoul.telecom.CallUiState
 import com.bettercallsoul.telecom.CallerInfo
 import com.bettercallsoul.telecom.HeldCall
+import com.bettercallsoul.telecom.CallFailure
 import com.bettercallsoul.telecom.EndedCall
 import com.bettercallsoul.ui.BcsTheme
 
@@ -73,7 +74,18 @@ class CallPreviewActivity : ComponentActivity() {
                     "two" -> CallScreen(
                         state(CallPhase.Active, contact, now - 12_000).copy(held = HeldCall("Diğer Kişi"), canMerge = true),
                     )
-                    "ended" -> EndedScreen(EndedCall(unknown, 42, failed = false, failureText = null), onClose = ::finish)
+                    "ended" -> EndedScreen(EndedCall(unknown, 42, failure = null, failureText = null), onClose = ::finish)
+                    "busy" -> EndedScreen(EndedCall(contact, 0, failure = CallFailure.Busy, failureText = "Busy"), onClose = ::finish)
+                    // adb: --es mode failed --ei code 1 --es reason "…, INVALID_NUMBER" (codes of android.telecom.DisconnectCause)
+                    "failed" -> EndedScreen(
+                        EndedCall(
+                            contact,
+                            0,
+                            failure = CallFailure.of(intent.getIntExtra("code", 1), intent.getStringExtra("reason")),
+                            failureText = intent.getStringExtra("text"),
+                        ),
+                        onClose = {},
+                    )
                     else -> CallScreen(state(CallPhase.Incoming, contact))
                 }
             }
