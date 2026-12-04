@@ -6,6 +6,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.AnnotatedString
+import com.bettercallsoul.ExternalCalls
 import com.bettercallsoul.spam.T9
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
@@ -47,6 +48,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.foundation.layout.offset
+import com.bettercallsoul.WhatsAppCallListener
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.bettercallsoul.calllog.CallType
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +60,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,7 +119,27 @@ fun KeypadScreen(
     onCloseDefault: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val keypadScope = rememberCoroutineScope()
+    // For bringing back the last number called; the recents read the same list.
+    val recentCalls by context.container.callRows.collectAsStateWithLifecycle()
+    // Meet calls any number; WhatsApp only someone it knows, else its chat opens.
     var hits by remember { mutableStateOf(emptyList<SearchHit>()) }
+    // The typed number's WhatsApp calls, looked up once typing pauses: with any, internet calls show.
+    var internet by remember { mutableStateOf(emptyList<com.bettercallsoul.calllog.WhatsAppAction>()) }
+    LaunchedEffect(digits, hits) {
+        if (digits.length < MIN_INTERNET_DIGITS) {
+            internet = emptyList()
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(INTERNET_LOOKUP_PAUSE)
+        // Typed without the country code, a number may not find its contact: the saved number of a
+        // match that ends in the same digits is tried too.
+        val tail = digits.filter(Char::isDigit).takeLast(10)
+        val saved = hits.map { it.number }.filter { it.filter(Char::isDigit).endsWith(tail) }
+        internet = (listOf(digits) + saved).distinct().firstNotNullOfOrNull { number ->
+            runCatching { context.container.contacts.whatsAppActions(number) }.getOrNull()?.takeIf { it.isNotEmpty() }
+        }.orEmpty()
+    }
     // A held key with no number on it asks who it should call.
     var assigning by remember { mutableStateOf<Char?>(null) }
 
@@ -227,10 +254,39 @@ fun KeypadScreen(
                     .clip(CircleShape)
                     .background(CallGreen)
                     .semantics { contentDescription = description }
-                    .clickable(enabled = digits.isNotEmpty()) { onCall(digits) },
+                    // With nothing typed, the first press brings back the last number called; the next calls it.
+                    .clickable {
+                        if (digits.isNotEmpty()) {
+                            onCall(digits)
+                        } else {
+                            val calls = recentCalls
+                            val last = calls.firstOrNull { it.type == CallType.Outgoing && it.whatsApp == null && it.number.isNotBlank() }
+                                ?: calls.firstOrNull { it.whatsApp == null && it.number.isNotBlank() }
+                            last?.number?.let { edit(TextFieldValue(it, TextRange(it.length))) }
+                        }
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(Icons.Filled.Call, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+            }
+            // A number with an internet call (someone WhatsApp knows): a small video call on the left
+            // and a small voice call on the right, each going to the app set for it or asking which.
+            if (digits.isNotEmpty() && internet.isNotEmpty()) {
+                // The box names the contact the number belongs to, when there is one.
+                val tail = digits.filter(Char::isDigit).takeLast(10)
+                val who = hits.firstOrNull { it.number.filter(Char::isDigit).endsWith(tail) }?.name ?: digits
+                SmallCall(
+                    icon = Icons.Filled.Videocam,
+                    label = stringResource(R.string.video_call),
+                    color = externalColor(context.container.externalVideoApp),
+                    modifier = Modifier.offset(x = (-88).dp),
+                ) { ExternalCalls.choose(context, digits, internet, who, video = true) }
+                SmallCall(
+                    icon = Icons.Filled.Call,
+                    label = stringResource(R.string.voice_call_internet),
+                    color = externalColor(context.container.externalVoiceApp),
+                    modifier = Modifier.offset(x = 88.dp),
+                ) { ExternalCalls.choose(context, digits, internet, who, video = false) }
             }
         }
     }
@@ -252,6 +308,33 @@ private fun boldPart(text: String, part: IntRange?): AnnotatedString = buildAnno
         addStyle(SpanStyle(fontWeight = FontWeight.Bold), part.first, part.last + 1)
     }
 }
+
+/** A small round internet call button beside the call button. */
+@Composable
+private fun SmallCall(icon: ImageVector, label: String, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Box(
+        modifier = modifier
+            .size(46.dp)
+            .stretchy()
+            .clip(CircleShape)
+            .background(color)
+            .semantics { contentDescription = label }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
+    }
+}
+
+/** The colour of the app an internet call goes to: WhatsApp's green, Meet's yellow, or asking which. */
+private fun externalColor(app: com.bettercallsoul.ExternalApp): Color = when (app) {
+    com.bettercallsoul.ExternalApp.WhatsApp -> WhatsAppGreen
+    com.bettercallsoul.ExternalApp.Meet -> MeetYellow
+    com.bettercallsoul.ExternalApp.Ask -> InternetIndigo
+}
+
+private const val MIN_INTERNET_DIGITS = 7
+private const val INTERNET_LOOKUP_PAUSE = 300L
 
 /** How many matching contacts the keypad lists; more than fit scroll above the number. */
 private const val MAX_MATCHES = 30

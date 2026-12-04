@@ -1,6 +1,9 @@
 package com.bettercallsoul.calllog
 
 import android.content.Context
+import androidx.room.ColumnInfo
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -67,7 +70,10 @@ data class CallRecord(
     val seconds: Long,
 )
 
-/** A WhatsApp call read from its notifications; see [WhatsAppCallLog]. [outcome] is a CallOutcome's name. */
+/**
+ * A WhatsApp or Meet call read from its notifications; see [WhatsAppCallLog]. [outcome] is a
+ * CallOutcome's name, [app] a CallApp's.
+ */
 @Entity(tableName = "whatsapp_calls")
 data class WhatsAppCall(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -77,6 +83,7 @@ data class WhatsAppCall(
     val outcome: String,
     val date: Long,
     val seconds: Long,
+    @ColumnInfo(defaultValue = "WhatsApp") val app: String = "WhatsApp",
 )
 
 /** How long an incoming call rang before it was missed or declined; the phone's log doesn't keep this. */
@@ -135,6 +142,13 @@ interface LocalDao {
     @Upsert
     suspend fun saveCallRecords(records: List<CallRecord>)
 
+    @Query("SELECT id FROM call_records WHERE date >= :from")
+    suspend fun callRecordIds(from: Long): List<Long>
+
+    /** New rows only; one already kept stays as it is, without a failed insert per row. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCallRecords(records: List<CallRecord>)
+
     @Query("DELETE FROM call_records WHERE date < :before")
     suspend fun deleteCallRecordsBefore(before: Long)
 
@@ -177,7 +191,7 @@ interface LocalDao {
 
 @Database(
     entities = [NumberTag::class, SpamCacheEntry::class, AnsweredNumber::class, TrashedContact::class, CallRecord::class, WhatsAppCall::class, RingTime::class],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 abstract class LocalDatabase : RoomDatabase() {
@@ -188,8 +202,15 @@ abstract class LocalDatabase : RoomDatabase() {
 
         fun create(context: Context): LocalDatabase =
             Room.databaseBuilder(context, LocalDatabase::class.java, FILE)
-                .addMigrations(ADD_TRASH, ADD_CALL_RECORDS, ADD_WHATSAPP_CALLS, ADD_RING_TIMES)
+                .addMigrations(ADD_TRASH, ADD_CALL_RECORDS, ADD_WHATSAPP_CALLS, ADD_RING_TIMES, ADD_CALL_APP)
                 .build()
+
+        /** The calls of Meet go beside WhatsApp's, told apart by their app. */
+        private val ADD_CALL_APP = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `whatsapp_calls` ADD COLUMN `app` TEXT NOT NULL DEFAULT 'WhatsApp'")
+            }
+        }
 
         private val ADD_RING_TIMES = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {

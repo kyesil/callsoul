@@ -1,11 +1,14 @@
 package com.bettercallsoul
 
+import com.bettercallsoul.ui.Tab
+
 import com.bettercallsoul.calllog.Birthday
 import com.bettercallsoul.calllog.NumberTag
 import com.bettercallsoul.calllog.ContactRow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.SharingStarted
@@ -102,8 +105,36 @@ class AppContainer(context: Context) {
      */
     private val lists = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, error -> DebugLog.w("App", "list failed", error) })
     val contactRows: StateFlow<List<ContactRow>> by lazy { contacts.observe().stateIn(lists, SharingStarted.WhileSubscribed(KEEP_LISTS_MILLIS), emptyList()) }
+    /** How many of the log's newest calls are read; the recents ask for more as they are scrolled. */
+    private val callLimit = MutableStateFlow(CALL_PAGE)
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val callRows: StateFlow<List<CallEntry>> by lazy {
-        observeCalls(limit = 1000).onEach { callReads.value++ }.stateIn(lists, SharingStarted.WhileSubscribed(KEEP_LISTS_MILLIS), emptyList())
+        callLimit.flatMapLatest { limit -> observeCalls(limit) }
+            .onEach { callReads.value++ }
+            .stateIn(lists, SharingStarted.WhileSubscribed(KEEP_LISTS_MILLIS), emptyList())
+    }
+
+    /** The next page of calls, once the one read is nearly full: a log that ended there has no more. */
+    fun showMoreCalls() {
+        val limit = callLimit.value
+        if (callRows.value.count { it.whatsApp == null } >= limit - CALL_PAGE_SLACK) callLimit.value = limit + CALL_PAGE
+    }
+
+    /**
+     * The calls with [text], from the whole log rather than the pages read: the number, the contact's
+     * name or the label given to the number; WhatsApp's and Meet's from their own table.
+     */
+    suspend fun searchCalls(text: String): List<CallEntry> {
+        val wanted = text.trim()
+        if (wanted.isEmpty()) return emptyList()
+        val labelled = store.observeTags().first().filter { it.label.contains(wanted, ignoreCase = true) }.map { it.number }
+        val phone = callLog.search(wanted, labelled)
+        val digits = wanted.filter(Char::isDigit)
+        val apps = if (!whatsAppCallsEnabled) emptyList() else whatsApp.observe().first().filter { call ->
+            call.name?.contains(wanted, ignoreCase = true) == true || (digits.length >= 2 && call.number.filter(Char::isDigit).contains(digits))
+        }
+        return (phone + apps).sortedByDescending { it.date }
     }
 
     /** How many times [callRows] has read the log; 0 while the first read is still running. */
@@ -438,6 +469,40 @@ class AppContainer(context: Context) {
         get() = prefs.getBoolean(KEY_TONE_END, false)
         set(value) = prefs.edit { putBoolean(KEY_TONE_END, value) }
 
+    /** Where an internet video call goes without asking which app; Ask asks. Compose state, for Settings. */
+    var externalVideoApp by mutableStateOf(externalApp(KEY_EXTERNAL_VIDEO))
+        private set
+
+    /** The same for an internet voice call. */
+    var externalVoiceApp by mutableStateOf(externalApp(KEY_EXTERNAL_VOICE))
+        private set
+
+    /** With an app set, the call still asks first, showing only that app. */
+    var confirmExternal by mutableStateOf(prefs.getBoolean(KEY_CONFIRM_EXTERNAL, true))
+        private set
+
+    fun saveExternalApp(video: Boolean, choice: ExternalApp) {
+        if (video) externalVideoApp = choice else externalVoiceApp = choice
+        prefs.edit { putString(if (video) KEY_EXTERNAL_VIDEO else KEY_EXTERNAL_VOICE, choice.name) }
+    }
+
+    fun saveConfirmExternal(ask: Boolean) {
+        confirmExternal = ask
+        prefs.edit { putBoolean(KEY_CONFIRM_EXTERNAL, ask) }
+    }
+
+    private fun externalApp(key: String) = ExternalApp.entries.firstOrNull { it.name == prefs.getString(key, null) } ?: ExternalApp.Ask
+
+    /** The tab the app opens on. */
+    internal var startTab: Tab
+        get() = Tab.entries.firstOrNull { it.name == prefs.getString(KEY_START_TAB, null) } ?: Tab.Home
+        set(value) = prefs.edit { putString(KEY_START_TAB, value.name) }
+
+    /** Coming back to the app puts the list in view back at its top. */
+    var topOnReturn: Boolean
+        get() = prefs.getBoolean(KEY_TOP_ON_RETURN, true)
+        set(value) = prefs.edit { putBoolean(KEY_TOP_ON_RETURN, value) }
+
     /** The missed-call notification comes without a sound, for every caller. */
     var missedSilent: Boolean
         get() = prefs.getBoolean(KEY_MISSED_SILENT, false)
@@ -577,6 +642,13 @@ class AppContainer(context: Context) {
         const val KEY_TONE_END = "tone_on_end"
         const val KEY_DECLINE_ON_KEY = "decline_on_key"
         const val KEY_MISSED_SILENT = "missed_silent"
+        const val KEY_START_TAB = "start_tab"
+        const val KEY_TOP_ON_RETURN = "top_on_return"
+        const val KEY_EXTERNAL_VIDEO = "external_video_app"
+        const val KEY_EXTERNAL_VOICE = "external_voice_app"
+        const val KEY_CONFIRM_EXTERNAL = "confirm_external"
+        const val CALL_PAGE = 300
+        const val CALL_PAGE_SLACK = 5
         const val KEY_KEPT_APART = "duplicates_kept_apart"
         const val KEY_ANIMATIONS = "animations"
         const val KEY_QUICK_MENU = "quick_menu"

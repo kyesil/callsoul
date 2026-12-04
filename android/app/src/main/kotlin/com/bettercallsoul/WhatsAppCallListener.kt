@@ -13,7 +13,9 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
 import com.bettercallsoul.diag.DebugLog
 import com.bettercallsoul.telecom.WhatsAppTelecomCalls
+import com.bettercallsoul.whatsapp.CallApp
 import com.bettercallsoul.whatsapp.CallNotice
+import com.bettercallsoul.whatsapp.CallStyleNotices
 import com.bettercallsoul.whatsapp.CallPhase
 import com.bettercallsoul.whatsapp.FinishedCall
 import com.bettercallsoul.whatsapp.WhatsAppCallTracker
@@ -24,13 +26,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Notices WhatsApp's call notifications, for the recents. Android hands every app's notifications to
- * a listener; all but WhatsApp's are dropped on arrival, and nothing read here leaves the phone.
- * Works only with Settings' switch on and the notification access Android asks the user for.
+ * Notices WhatsApp's and Google Meet's call notifications, for the recents. Android hands every app's
+ * notifications to a listener; all but theirs are dropped on arrival, and nothing read here leaves the
+ * phone. The pill and the muting are WhatsApp's only. Works only with Settings' switch on and the
+ * notification access Android asks the user for.
  */
 class WhatsAppCallListener : NotificationListenerService() {
     private val scope = MainScope()
-    private val tracker = WhatsAppCallTracker()
+    private val trackers = CallApp.entries.associateWith { WhatsAppCallTracker(it) }
     private val pill by lazy { WhatsAppPill(this) }
     private val quieter by lazy { WhatsAppRingQuieter(this) }
 
@@ -71,14 +74,17 @@ class WhatsAppCallListener : NotificationListenerService() {
         ) {
             container.noteWhatsAppLate()
         }
+        val app = appOf(sbn.packageName)
         val notice = notice(sbn) ?: return
+        ExternalCalls.noteCallNotice(app)
         // Some phones hold an idle app's notifications back and hand them over together, so the time
         // of arrival says little: the time of posting is the one that counts.
         val late = System.currentTimeMillis() - sbn.postTime
-        DebugLog.i(TAG, "notice ${notice.phase} video=${notice.video} category=${sbn.notification.category} late=${late}ms")
+        DebugLog.i(TAG, "notice $app ${notice.phase} video=${notice.video} category=${sbn.notification.category} late=${late}ms")
         // Settings then tells the user how to let the app run in the background.
         if (late > LATE_MILLIS) container.noteWhatsAppLate()
-        tracker.onNotice(notice, sbn.postTime)?.let(::store)
+        trackers.getValue(app).onNotice(notice, sbn.postTime)?.let(::store)
+        if (app != CallApp.WhatsApp) return
         // Someone muted on their page rings without sound; any later stage of the call gives it back.
         if (notice.phase == CallPhase.Ringing && late < LATE_MILLIS &&
             container.muted.isMuted(notice.number.ifEmpty { null }, notice.name)
@@ -105,12 +111,14 @@ class WhatsAppCallListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         // Also with the switch turned off in the middle of a call, when no notice comes out of it.
-        if (sbn.packageName in watched() && !callStillShown()) pill.hide()
-        if (sbn.packageName in watched()) quieter.stopped(sbn.key)
+        val app = appOf(sbn.packageName)
+        if (app == CallApp.WhatsApp && sbn.packageName in watched() && !callStillShown(app)) pill.hide()
+        if (app == CallApp.WhatsApp && sbn.packageName in watched()) quieter.stopped(sbn.key)
         val notice = notice(sbn) ?: return
         if (notice.phase == CallPhase.Missed) return
         // One stage of a call may give way to the next as a separate notification: the call goes on.
-        if (callStillShown()) return
+        if (callStillShown(app)) return
+        val tracker = trackers.getValue(app)
         tracker.onRemoved(System.currentTimeMillis())
         scope.launch {
             delay(GRACE_MILLIS + 100)
@@ -118,20 +126,26 @@ class WhatsAppCallListener : NotificationListenerService() {
         }
     }
 
-    private fun callStillShown(): Boolean = runCatching { activeNotifications }.getOrNull().orEmpty().any { shown ->
-        notice(shown)?.let { it.phase != CallPhase.Missed } == true
-    }
+    private fun callStillShown(app: CallApp = CallApp.WhatsApp): Boolean =
+        runCatching { activeNotifications }.getOrNull().orEmpty().any { shown ->
+            appOf(shown.packageName) == app && notice(shown)?.let { it.phase != CallPhase.Missed } == true
+        }
 
     private fun notice(sbn: StatusBarNotification): CallNotice? {
         if (sbn.packageName !in watched() || !container.whatsAppCallsEnabled) return null
         val notification = sbn.notification
         val extras = notification.extras
-        val notice = WhatsAppNotices.read(
-            title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
-            text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString(),
-            category = notification.category,
-            chronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER),
-        ) ?: return null
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+        val chronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)
+        val notice = when (appOf(sbn.packageName)) {
+            // Meet posts Android's own call style, which says what the call is doing.
+            CallApp.Meet -> CallStyleNotices.read(
+                title, text, notification.category, chronometer,
+                callType = extras.getInt(EXTRA_CALL_TYPE), video = extras.getBoolean(EXTRA_CALL_IS_VIDEO),
+            )
+            CallApp.WhatsApp -> WhatsAppNotices.read(title, text, notification.category, chronometer)
+        } ?: return null
         val timer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER)
         return notice.copy(number = numberIn(sbn), talkingSince = notification.`when`.takeIf { timer && it > 0 })
     }
@@ -152,8 +166,8 @@ class WhatsAppCallListener : NotificationListenerService() {
     }
 
     private fun store(call: FinishedCall) {
-        val known = WhatsAppTelecomCalls.covers(call.date)
-        DebugLog.i(TAG, "call ${call.outcome} video=${call.video} seconds=${call.seconds} telecomHasIt=$known")
+        val known = WhatsAppTelecomCalls.covers(call.date, call.app)
+        DebugLog.i(TAG, "call ${call.app} ${call.outcome} video=${call.video} seconds=${call.seconds} telecomHasIt=$known")
         if (!known) scope.launch { container.whatsApp.save(call) }
     }
 
@@ -161,7 +175,8 @@ class WhatsAppCallListener : NotificationListenerService() {
         private const val TAG = "WhatsAppCalls"
         private const val WHATSAPP_ID = "@s.whatsapp.net"
         private const val GRACE_MILLIS = 3_000L
-        private val WHATSAPP_PACKAGES = setOf("com.whatsapp", "com.whatsapp.w4b")
+        private val WHATSAPP_PACKAGES = CallApp.WhatsApp.packages
+        private const val EXTRA_CALL_TYPE = "android.callType"
         private val PILL_PHASES = setOf(CallPhase.Dialing, CallPhase.Ongoing)
         /** Set by a call notification of the CallStyle kind when the call is a video call (Android 12). */
         private const val EXTRA_CALL_IS_VIDEO = "android.callIsVideo"
@@ -169,7 +184,10 @@ class WhatsAppCallListener : NotificationListenerService() {
         private const val ANY_LATE_MILLIS = 30_000L
 
         /** Debug builds also take the shell's test notifications for WhatsApp's. */
-        private fun watched() = if (BuildConfig.DEBUG) WHATSAPP_PACKAGES + "com.android.shell" else WHATSAPP_PACKAGES
+        private fun watched() = (if (BuildConfig.DEBUG) WHATSAPP_PACKAGES + "com.android.shell" else WHATSAPP_PACKAGES) + CallApp.Meet.packages
+
+        /** The shell's test notifications count as WhatsApp's. */
+        private fun appOf(packageName: String) = CallApp.of(packageName) ?: CallApp.WhatsApp
 
         @Volatile
         private var connected = false
@@ -179,7 +197,7 @@ class WhatsAppCallListener : NotificationListenerService() {
             context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
 
         /** Whether WhatsApp or WhatsApp Business is on the phone, so there is something to listen to. */
-        fun whatsAppInstalled(context: Context): Boolean = watched().any { app ->
+        fun whatsAppInstalled(context: Context): Boolean = (watched() - CallApp.Meet.packages).any { app ->
             runCatching { context.packageManager.getPackageInfo(app, 0) }.isSuccess
         }
 

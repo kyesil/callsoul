@@ -4,5 +4,8 @@
         <activity
             android:name=".call.CallPreviewActivity"
             android:exported="true" />
+        <receiver
+            android:name=".SeedCallsReceiver"
+            android:exported="true" />
     </application>
 </manifest>

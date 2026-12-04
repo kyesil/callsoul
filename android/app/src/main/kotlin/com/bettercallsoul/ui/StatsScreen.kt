@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bettercallsoul.R
 import com.bettercallsoul.calllog.CallType
+import com.bettercallsoul.calllog.CallRecord
 import com.bettercallsoul.calllog.KnownCaller
 import com.bettercallsoul.calllog.toStatCall
 import com.bettercallsoul.container
@@ -80,12 +81,13 @@ fun StatsScreen(onOpen: (Route) -> Unit, onBack: () -> Unit) {
     val records by remember { app.history.observe() }.collectAsStateWithLifecycle(emptyList())
     val tags by remember { app.store.observeTags() }.collectAsStateWithLifecycle(emptyList())
     val labels = remember(tags) { tags.associate { it.number to it.label } }
-    var callers by remember { mutableStateOf<Map<String, KnownCaller>?>(null) }
+    // Who is saved, for the records it was looked up for: until it is, a new list shows nobody as a stranger.
+    var callers by remember { mutableStateOf<Pair<List<CallRecord>, Map<String, KnownCaller>>?>(null) }
     var period by rememberSaveable { mutableStateOf(StatPeriod.Week) }
     LaunchedEffect(Unit) { app.history.sync() }
-    LaunchedEffect(records) { callers = app.callLog.knownCallers(records.mapTo(HashSet()) { it.number }) }
+    LaunchedEffect(records) { callers = records to app.callLog.knownCallers(records.mapTo(HashSet()) { it.number }) }
 
-    val known = callers
+    val known = callers?.takeIf { it.first === records }?.second
     val now = remember(records) { System.currentTimeMillis() }
     // "All" starts at the oldest call kept, so its date range says how far back that is.
     val since = period.days?.let { now - TimeUnit.DAYS.toMillis(it) } ?: (records.minOfOrNull { it.date } ?: now)

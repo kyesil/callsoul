@@ -11,7 +11,7 @@ import com.bettercallsoul.R
 import com.bettercallsoul.calllog.WhatsAppKind
 import com.bettercallsoul.container
 import com.bettercallsoul.telecom.CallManager
-import com.bettercallsoul.ui.openWhatsApp
+import com.bettercallsoul.ExternalCalls
 import com.bettercallsoul.ui.openWhatsAppChat
 import com.bettercallsoul.ui.sendSms
 import kotlinx.coroutines.launch
@@ -42,6 +42,8 @@ class WidgetActionActivity : ComponentActivity() {
         lifecycleScope.launch {
             if (action == WidgetAction.Menu && runCatching { showMenu(contactId, given) }.getOrDefault(false)) return@launch
             runCatching { perform(action, contactId, given) }.onFailure { openPage(contactId, given) }
+            // An internet call may ask which app first, on this screen.
+            ExternalCalls.asking.first { !it }
             finish()
         }
     }
@@ -56,7 +58,7 @@ class WidgetActionActivity : ComponentActivity() {
         val contact = if (contactId >= 0) container.contacts.detail(contactId) else null
         val name = contact?.name ?: number
         // Read before anything shows, so the whole menu opens at once rather than in two steps.
-        val target = QuickTarget(number, container.contacts.whatsAppActions(number))
+        val target = QuickTarget(number, container.contacts.whatsAppActions(number), ExternalCalls.meetInstalled(this))
         val center = photoCenter()
         enableEdgeToEdge()
         setContent {
@@ -66,6 +68,8 @@ class WidgetActionActivity : ComponentActivity() {
                     menu.open(QuickMenu.Opened(center, name, contact?.photoUri) { target })
                     // Opened, then closed by an action, a tap beside it or back: nothing more to show.
                     snapshotFlow { menu.opened }.first { it == null }
+                    // A video call asks first, on this screen.
+                    ExternalCalls.asking.first { !it }
                     finish()
                 }
                 QuickMenuOverlay(menu, Offset.Zero, onPhoto = { openPage(contactId, number) })
@@ -96,13 +100,10 @@ class WidgetActionActivity : ComponentActivity() {
         }
         when (action) {
             WidgetAction.Call -> CallManager.place(this, number)
+            // An internet call, as Settings has it: one app, or the box that asks which.
             WidgetAction.WhatsAppCall -> {
-                val voice = container.contacts.whatsAppActions(number).firstOrNull { it.kind == WhatsAppKind.Voice }
-                when {
-                    voice != null -> openWhatsApp(this, voice)
-                    // Not on WhatsApp as a contact: the chat, where the call button is.
-                    !openWhatsAppChat(this, number) -> Toast.makeText(this, R.string.whatsapp_missing, Toast.LENGTH_SHORT).show()
-                }
+                val name = if (contactId >= 0) container.contacts.detail(contactId)?.name ?: number else number
+                ExternalCalls.choose(this, number, container.contacts.whatsAppActions(number), name, video = false)
             }
             WidgetAction.WhatsAppMessage -> if (!openWhatsAppChat(this, number)) {
                 Toast.makeText(this, R.string.whatsapp_missing, Toast.LENGTH_SHORT).show()

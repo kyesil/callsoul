@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.bettercallsoul.ExternalCalls
 import com.bettercallsoul.calllog.WhatsAppKind
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.foundation.layout.Box
@@ -72,6 +73,8 @@ import com.bettercallsoul.call.TagDialog
 import com.bettercallsoul.calllog.CallEntry
 import com.bettercallsoul.calllog.CallType
 import com.bettercallsoul.container
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.derivedStateOf
 import com.bettercallsoul.telecom.CallerDirectory
 
 @Composable
@@ -82,6 +85,15 @@ fun RecentsScreen(onCall: (String) -> Unit, onOpen: (Route) -> Unit, toTop: Int 
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableStateOf(CallFilter.All) }
     val recents = rememberRecents(query = query, kind = kind)
+    // Near the end of what has been read, the next page of the log.
+    val nearEnd by remember {
+        derivedStateOf {
+            val info = list.layoutInfo
+            info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - PAGE_AHEAD
+        }
+    }
+    val appForPages = LocalContext.current.container
+    LaunchedEffect(nearEnd, query) { if (nearEnd && query.isBlank()) appForPages.showMoreCalls() }
     var tagging by remember { mutableStateOf<String?>(null) }
     val app = LocalContext.current.container
     val scope = rememberCoroutineScope()
@@ -171,7 +183,8 @@ enum class CallFilter(val label: Int) {
     Missed(R.string.filter_missed),
     Incoming(R.string.filter_incoming),
     Outgoing(R.string.filter_outgoing),
-    WhatsApp(R.string.whatsapp),
+    /** WhatsApp's and Meet's calls. */
+    WhatsApp(R.string.filter_internet),
     ;
 
     fun matches(call: CallEntry): Boolean = when (this) {
@@ -210,11 +223,20 @@ fun rememberRecents(limit: Int? = null, query: String = "", kind: CallFilter = C
     val reads by app.callReads.collectAsStateWithLifecycle()
     val tags by app.tagRows.collectAsStateWithLifecycle()
     val labels = remember(tags) { tags.associate { it.number to it.label } }
-    val days = remember(calls, limit, query, kind, labels) {
+    // A search asks the whole log, once typing has paused for half a second.
+    val text = query.trim()
+    var found by remember { mutableStateOf<Pair<String, List<CallEntry>>?>(null) }
+    LaunchedEffect(text) {
+        if (text.isEmpty()) return@LaunchedEffect
+        delay(SEARCH_PAUSE_MILLIS)
+        found = text to app.searchCalls(text)
+    }
+    val searched = found?.takeIf { it.first == text }?.second
+    val source = if (text.isEmpty()) calls else searched.orEmpty()
+    val days = remember(source, limit, text, kind, labels) {
         // A search matches the name, the label given to a number, or digits anywhere in the number.
-        val text = query.trim()
         val digits = text.filter(Char::isDigit)
-        val shown = calls.filter { entry ->
+        val shown = source.filter { entry ->
             kind.matches(entry) && (
                 text.isEmpty() ||
                     entry.name?.contains(text, ignoreCase = true) == true ||
@@ -225,8 +247,14 @@ fun rememberRecents(limit: Int? = null, query: String = "", kind: CallFilter = C
         val rows = collapseRepeats(shown).let { if (limit == null) it else it.take(limit) }
         rows.groupBy { dayHeader(context, it.entry.date) }.toList()
     }
-    return RecentsState(days, labels, loading = reads == 0 && calls.isEmpty())
+    return RecentsState(days, labels, loading = (reads == 0 && calls.isEmpty()) || (text.isNotEmpty() && searched == null))
 }
+
+/** How close to the end of the list the next page is read. */
+private const val PAGE_AHEAD = 20
+
+/** How long typing in a search has to pause before the log is asked. */
+const val SEARCH_PAUSE_MILLIS = 500L
 
 /**
  * Pull down at the top of a list to read the call log again. On the home and recents tabs, which
@@ -441,10 +469,17 @@ fun CallKindIcon(entry: CallEntry) {
     }
     val missed = entry.type == CallType.Missed
     Box(Modifier.size(22.dp)) {
+        val label = when {
+            entry.meet && kind == WhatsAppKind.Video -> R.string.meet_video
+            entry.meet -> R.string.meet_voice
+            kind == WhatsAppKind.Video -> R.string.whatsapp_video
+            else -> R.string.whatsapp_voice
+        }
         Icon(
             if (kind == WhatsAppKind.Video) Icons.Filled.Videocam else Icons.Filled.Call,
-            stringResource(if (kind == WhatsAppKind.Video) R.string.whatsapp_video else R.string.whatsapp_voice),
-            tint = if (missed) EndRed else WhatsAppGreen,
+            stringResource(label),
+            // The app's own colour; a missed call shows in the red arrow beside it.
+            tint = if (entry.meet) MeetYellow else WhatsAppGreen,
             modifier = Modifier.size(18.dp),
         )
         Icon(arrow, contentDescription = null, tint = tint, modifier = Modifier.size(11.dp).align(Alignment.BottomEnd))

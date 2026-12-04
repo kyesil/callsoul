@@ -1,5 +1,5 @@
-• Bluetooth yönetimi: her kulaklığa, arabaya ve saate kendi kuralı; arama ortasında bağlanan cihaz sesi kapmaz.
-• Sürüş: arabadayken gelen aramayı otomatik cevapla ya da mesajla reddet.
-• Arama kurulamazsa nedeni ekranda: hat meşgul, şebeke yok, uçak modu ve diğerleri.
-• Cevapsız arama bildirimi istersen sessiz; susturduğun kişilerinki her zaman sessiz.
-• Yeni turuncu simge, beyaz simge varsayılan; Hakkında'da destek ol.
+• Meet ile arama: profilde Meet satırı; Meet aramaları son aramalarda sarı, WhatsApp yeşil.
+• İnternet araması butonunda WhatsApp ya da Meet seçimi; ayarlarda sesli ve görüntülü için varsayılan uygulama.
+• Tuş takımında WhatsApp'lı numarada küçük görüntülü ve sesli arama butonları; boşken aramaya basınca son numara gelir.
+• WhatsApp araması bazı telefonlarda açılmıyordu, düzeldi.
+• Binlerce kayıtta son aramalar ve arama hızlandı; açılış sekmesi ve dönünce başa kaydır ayarları.

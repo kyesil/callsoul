@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.bettercallsoul.ExternalCalls
 import com.bettercallsoul.calllog.birthdayNear
 import com.bettercallsoul.calllog.BirthdayNear
 import androidx.compose.ui.draw.clip
@@ -568,8 +569,11 @@ fun ContactDetailScreen(contactId: Long, onCall: (String) -> Unit, onOpen: (Rout
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     RoundAction(Icons.Filled.Call, R.string.action_call, CallGreen) { onCall(main) }
                     RoundAction(Icons.AutoMirrored.Filled.Message, R.string.action_message, MessageBlue) { sendSms(context, main) }
-                    detail.whatsApp.firstOrNull { it.kind == WhatsAppKind.Video }?.let { video ->
-                        RoundAction(Icons.Filled.Videocam, R.string.whatsapp_video, WhatsAppGreen) { openWhatsApp(context, video) }
+                    // WhatsApp or Meet, picked in a box that is also the yes.
+                    if (ExternalCalls.canCall(context, detail.whatsApp)) {
+                        RoundAction(Icons.Filled.Videocam, R.string.video_call, MeetYellow) {
+                            ExternalCalls.choose(context, main, detail.whatsApp, detail.name, video = true)
+                        }
                     }
                 }
             }
@@ -631,7 +635,7 @@ fun ContactDetailScreen(contactId: Long, onCall: (String) -> Unit, onOpen: (Rout
                             }
                         }
                         actions.distinctBy { it.kind }.sortedBy { it.kind }.forEach { action ->
-                            IconButton(onClick = { openWhatsApp(context, action) }) {
+                            IconButton(onClick = { ExternalCalls.whatsApp(context, action, detail.name) }) {
                                 Icon(
                                     if (action.kind == WhatsAppKind.Video) Icons.Filled.Videocam else Icons.Filled.Call,
                                     stringResource(if (action.kind == WhatsAppKind.Video) R.string.whatsapp_video else R.string.whatsapp_voice),
@@ -639,6 +643,29 @@ fun ContactDetailScreen(contactId: Long, onCall: (String) -> Unit, onOpen: (Rout
                                 )
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // Meet calls any number, so its row is there whenever Meet is on the phone.
+        val meetNumber = detail.phones.firstOrNull()?.number
+        if (meetNumber != null && ExternalCalls.meetInstalled(context)) {
+            Spacer(Modifier.height(8.dp))
+            Card {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.meet), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+                        Text(meetNumber, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                    IconButton(onClick = { ExternalCalls.meet(context, meetNumber, video = false, detail.name) }) {
+                        Icon(Icons.Filled.Call, stringResource(R.string.meet_voice), tint = MeetYellow)
+                    }
+                    IconButton(onClick = { ExternalCalls.meet(context, meetNumber, video = true, detail.name) }) {
+                        Icon(Icons.Filled.Videocam, stringResource(R.string.meet_video), tint = MeetYellow)
                     }
                 }
             }
@@ -723,16 +750,6 @@ fun ContactDetailScreen(contactId: Long, onCall: (String) -> Unit, onOpen: (Rout
     }
 }
 
-internal fun openWhatsApp(context: Context, action: WhatsAppAction) {
-    val intent = Intent(Intent.ACTION_VIEW)
-        .setDataAndType(action.dataUri.toUri(), action.mimeType)
-        .setPackage(action.packageName)
-    try {
-        context.startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        Toast.makeText(context, R.string.whatsapp_missing, Toast.LENGTH_SHORT).show()
-    }
-}
 
 /** Hands a mailto:, geo: or web address to whichever app the user has for it. */
 internal fun open(context: Context, uri: String) {

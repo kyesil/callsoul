@@ -8,6 +8,8 @@ import com.bettercallsoul.stats.StatCall
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -20,23 +22,32 @@ class CallHistory(context: Context, private val dao: LocalDao, private val keepD
 
     fun observe(): Flow<List<CallRecord>> = dao.observeCallRecords()
 
-    /** Drops what has grown too old and copies the log's last year; the log is small enough to read whole. */
-    suspend fun sync(): Unit = withContext(Dispatchers.IO) {
+    private val syncing = Mutex()
+
+    /**
+     * Drops what has grown too old and copies the calls of the time kept that aren't here yet. The app's
+     * start, its coming back and the statistics all ask for it; one runs at a time.
+     */
+    suspend fun sync(): Unit = withContext(Dispatchers.IO) { syncing.withLock { copy() } }
+
+    private suspend fun copy() {
         val keepFrom = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(keepDays().toLong())
         dao.deleteCallRecordsBefore(keepFrom)
         dao.deleteRingTimesBefore(keepFrom)
         val projection = arrayOf(Calls._ID, Calls.NUMBER, Calls.TYPE, Calls.DATE, Calls.DURATION)
         val cursor = runCatching {
-            resolver.query(Calls.CONTENT_URI, projection, "${Calls.DATE} >= ?", arrayOf(keepFrom.toString()), null)
-        }.getOrNull() ?: return@withContext
+            resolver.query(Calls.CONTENT_URI, projection, "${Calls.DATE} >= ? AND ${CallLogRepository.NOT_INTERNET_APPS}", arrayOf(keepFrom.toString()), null)
+        }.getOrNull() ?: return
+        val known = dao.callRecordIds(keepFrom).toHashSet()
         val calls = cursor.use {
             buildList {
                 while (it.moveToNext()) {
+                    if (it.getLong(0) in known) continue
                     add(CallRecord(it.getLong(0), it.getStringOrNull(1).orEmpty(), it.getInt(2), it.getLong(3), it.getLong(4)))
                 }
             }
         }
-        dao.saveCallRecords(calls)
+        if (calls.isNotEmpty()) dao.insertCallRecords(calls)
     }
 
     /** How many calls are kept here: the phone's, and WhatsApp's. */

@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.bettercallsoul.ExternalCalls
 import com.bettercallsoul.R
 import com.bettercallsoul.container
 import com.bettercallsoul.calllog.WhatsAppAction
@@ -68,12 +69,15 @@ enum class QuickAction(val icon: ImageVector, @param:StringRes val label: Int, v
     Message(Icons.AutoMirrored.Filled.Message, R.string.action_message, MessageBlue),
     WhatsAppMessage(Icons.AutoMirrored.Filled.Message, R.string.quick_whatsapp_message, WhatsAppGreen),
     Call(Icons.Filled.Call, R.string.action_call, MessageBlue),
-    WhatsAppCall(Icons.Filled.Call, R.string.quick_whatsapp_call, WhatsAppGreen),
-    Video(Icons.Filled.Videocam, R.string.quick_whatsapp_video, WhatsAppGreen),
+    WhatsAppCall(Icons.Filled.Call, R.string.voice_call_internet, WhatsAppGreen),
+    Video(Icons.Filled.Videocam, R.string.video_call, MeetYellow),
 }
 
-/** The number the menu acts on, and the WhatsApp calls WhatsApp has put on its contact. */
-class QuickTarget(val number: String, val whatsApp: List<WhatsAppAction>) {
+/**
+ * The number the menu acts on, and the WhatsApp calls WhatsApp has put on its contact. [meet]: Google
+ * Meet is on the phone, which makes a video call to any number.
+ */
+class QuickTarget(val number: String, val whatsApp: List<WhatsAppAction>, meet: Boolean = false) {
     private val voice = whatsApp.firstOrNull { it.kind == WhatsAppKind.Voice }
     private val video = whatsApp.firstOrNull { it.kind == WhatsAppKind.Video }
 
@@ -82,19 +86,20 @@ class QuickTarget(val number: String, val whatsApp: List<WhatsAppAction>) {
         add(QuickAction.Message)
         if (whatsApp.isNotEmpty()) add(QuickAction.WhatsAppMessage)
         add(QuickAction.Call)
-        if (voice != null) add(QuickAction.WhatsAppCall)
-        if (video != null) add(QuickAction.Video)
+        if (voice != null || meet) add(QuickAction.WhatsAppCall)
+        if (video != null || meet) add(QuickAction.Video)
     }
 
-    fun run(context: Context, action: QuickAction, onCall: (String) -> Unit) {
+    fun run(context: Context, action: QuickAction, onCall: (String) -> Unit, who: String = number) {
         when (action) {
             QuickAction.Call -> onCall(number)
             QuickAction.Message -> runCatching { sendSms(context, number) }
             QuickAction.WhatsAppMessage -> if (!openWhatsAppChat(context, number)) {
                 Toast.makeText(context, R.string.whatsapp_missing, Toast.LENGTH_SHORT).show()
             }
-            QuickAction.WhatsAppCall -> voice?.let { openWhatsApp(context, it) }
-            QuickAction.Video -> video?.let { openWhatsApp(context, it) }
+            // WhatsApp or Meet, picked in a box that is also the yes.
+            QuickAction.WhatsAppCall -> ExternalCalls.choose(context, number, whatsApp, who, video = false)
+            QuickAction.Video -> ExternalCalls.choose(context, number, whatsApp, who, video = true)
         }
     }
 }
@@ -144,8 +149,9 @@ class QuickMenu internal constructor(private val context: Context) {
 
     internal fun run(action: QuickAction) {
         val target = target ?: return
+        val who = opened?.name ?: target.number
         close()
-        target.run(context, action, onCall)
+        target.run(context, action, onCall, who)
     }
 }
 

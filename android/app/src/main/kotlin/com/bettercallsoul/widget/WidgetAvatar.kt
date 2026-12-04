@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
+import com.bettercallsoul.ExternalApp
+import com.bettercallsoul.container
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
@@ -55,7 +57,16 @@ fun widgetAvatar(context: Context, name: String, photoUri: String?, sizeDp: Int,
         val cy = size - radius
         paint.color = Color.WHITE
         canvas.drawCircle(cx, cy, radius, paint)
-        paint.color = if (badge == WidgetAction.WhatsAppCall || badge == WidgetAction.WhatsAppMessage) WHATSAPP_GREEN else ACTION_BLUE
+        paint.color = when (badge) {
+            WidgetAction.WhatsAppMessage -> WHATSAPP_GREEN
+            // The internet call takes the colour of the app set for it; asking which, its own.
+            WidgetAction.WhatsAppCall -> when (context.container.externalVoiceApp) {
+                ExternalApp.WhatsApp -> WHATSAPP_GREEN
+                ExternalApp.Meet -> MEET_YELLOW
+                ExternalApp.Ask -> INTERNET_INDIGO
+            }
+            else -> ACTION_BLUE
+        }
         canvas.drawCircle(cx, cy, radius * 0.86f, paint)
         val icon = ContextCompat.getDrawable(context, badgeIcon(badge))?.mutate()
         if (icon != null) {
@@ -76,4 +87,6 @@ private fun badgeIcon(action: WidgetAction): Int = when (action) {
 }
 
 private val WHATSAPP_GREEN = Color.rgb(0x25, 0xD3, 0x66)
+private val MEET_YELLOW = Color.rgb(0xF9, 0xAB, 0x00)
+private val INTERNET_INDIGO = Color.rgb(0x5C, 0x6B, 0xC0)
 private val ACTION_BLUE = Color.rgb(0x1E, 0x6B, 0xE0)

@@ -22,6 +22,8 @@
         <!-- Whether WhatsApp is here, before asking for notification access for its calls. -->
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
+        <!-- Google Meet, for its calls in the profile, the keypad and the recents. -->
+        <package android:name="com.google.android.apps.tachyon" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="tel" />

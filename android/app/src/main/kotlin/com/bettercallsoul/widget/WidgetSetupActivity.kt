@@ -144,7 +144,7 @@ private fun WidgetSetup(person: Boolean, start: WidgetConfig, onSave: (WidgetCon
 
 private fun actionLabel(action: WidgetAction): Int = when (action) {
     WidgetAction.Call -> R.string.action_call
-    WidgetAction.WhatsAppCall -> R.string.widget_action_whatsapp_call
+    WidgetAction.WhatsAppCall -> R.string.widget_action_internet_call
     WidgetAction.WhatsAppMessage -> R.string.widget_action_whatsapp_message
     WidgetAction.Profile -> R.string.widget_action_profile
     WidgetAction.Menu -> R.string.widget_action_menu

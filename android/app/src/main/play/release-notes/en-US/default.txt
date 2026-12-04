@@ -1,5 +1,5 @@
-• Bluetooth management: a rule for each headset, car and watch; a device that connects mid-call doesn't take the sound.
-• Driving: in the car, answer calls by themselves or decline them with a text.
-• When a call can't go through, the screen says why: line busy, no network, airplane mode and more.
-• Missed-call notifications can come quietly; those of muted callers always do.
-• A new orange icon, white is the default; support the app from About.
+• Meet calls: a Meet row on the profile; Meet calls show yellow in the recents, WhatsApp green.
+• The internet call button lets you pick WhatsApp or Meet; set a default app for voice and video in Settings.
+• On the keypad, numbers with WhatsApp get small video and voice buttons; call on an empty keypad brings back the last number.
+• WhatsApp calls that didn't start on some phones now do.
+• Faster recents and search with thousands of calls; settings for the opening tab and back to the top.

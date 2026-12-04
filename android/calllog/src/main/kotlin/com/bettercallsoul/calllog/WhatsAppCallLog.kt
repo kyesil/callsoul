@@ -1,5 +1,6 @@
 package com.bettercallsoul.calllog
 
+import com.bettercallsoul.whatsapp.CallApp
 import com.bettercallsoul.whatsapp.CallOutcome
 import com.bettercallsoul.whatsapp.FinishedCall
 import java.util.concurrent.TimeUnit
@@ -60,6 +61,7 @@ class WhatsAppCallLog(
         durationSeconds = if (missed(row)) 0 else row.seconds,
         whatsApp = if (row.video) WhatsAppKind.Video else WhatsAppKind.Voice,
         ringSeconds = row.seconds.takeIf { missed(row) && it > 0 },
+        meet = row.app == CallApp.Meet.name,
     )
 
     private fun missed(row: WhatsAppCall) = row.outcome == CallOutcome.Missed.name
@@ -81,6 +83,7 @@ class WhatsAppCallLog(
                 outcome = call.outcome.name,
                 date = call.date,
                 seconds = call.seconds,
+                app = call.app.name,
             ),
         )
         prune()

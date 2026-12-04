@@ -183,6 +183,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refresh()
+        ExternalCalls.onResumed(this)
     }
 
     /** Calls made and contacts changed while here show in the widgets once the app is left. */

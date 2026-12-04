@@ -36,6 +36,8 @@ data class CallEntry(
     val whatsApp: WhatsAppKind? = null,
     /** How long a missed or declined call rang, when this app was the one that saw it ring. */
     val ringSeconds: Long? = null,
+    /** A call of Google Meet's, read like WhatsApp's: [whatsApp] then says only voice or video. */
+    val meet: Boolean = false,
 )
 
 /**
@@ -61,6 +63,21 @@ data class KnownCaller(val name: String, val photoUri: String?)
 
 class CallLogRepository(context: Context) {
     private val resolver = context.applicationContext.contentResolver
+
+    internal companion object {
+        /** Up to this many numbers are looked up one by one, which matches formats exactly. */
+        private const val ONE_BY_ONE = 60
+        private const val TAIL_DIGITS = 9
+        private const val SEARCH_LIMIT = 500
+        private const val MAX_NAMED = 60
+        private const val MIN_TAIL = 6
+
+        /** Leaves out the log's rows of the internet call apps this app records on its own. */
+        val NOT_INTERNET_APPS = listOf("com.google.android.apps.tachyon", "com.whatsapp", "com.whatsapp.w4b")
+            .joinToString(" AND ", prefix = "(${Calls.PHONE_ACCOUNT_COMPONENT_NAME} IS NULL OR (", postfix = "))") {
+                "${Calls.PHONE_ACCOUNT_COMPONENT_NAME} NOT LIKE '$it/%'"
+            }
+    }
     private val refreshes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** Reads the calls again now: a contact changed here, so the names beside them may have too. */
@@ -103,44 +120,88 @@ class CallLogRepository(context: Context) {
         val uri = Calls.CONTENT_URI.buildUpon()
             .appendQueryParameter(Calls.LIMIT_PARAM_KEY, limit.toString())
             .build()
-        val cursor = resolver.query(uri, projection, selection, args, "${Calls.DATE} DESC")
+        // Meet writes its calls to a number into the log too, under its own account. This app keeps
+        // those itself, as Meet's, so the log's copy would show the same call twice, as a phone call.
+        val where = listOfNotNull(selection?.let { "($it)" }, NOT_INTERNET_APPS).joinToString(" AND ")
+        val cursor = resolver.query(uri, projection, where, args, "${Calls.DATE} DESC")
             ?: return emptyList()
         // The log's cached name is only what the dialer of the day wrote down: missing when another
         // app was the dialer or the contact was added afterwards, stale after a rename or delete.
         // So each number is looked up in the address book once per read, and the cached name is
-        // used only when contacts can't be read.
-        val people = HashMap<String, KnownCaller?>()
-        var canLookUp = true
-        return cursor.use {
+        // used only when contacts can't be read. Many numbers are matched against the saved ones,
+        // read once, rather than looked up one by one.
+        class Row(val id: Long, val number: String, val cachedName: String?, val photo: String?, val type: Int, val date: Long, val seconds: Long)
+        val rows = cursor.use {
             buildList {
                 while (it.moveToNext()) {
-                    val number = it.getStringOrNull(1).orEmpty()
-                    var cachedName = it.getStringOrNull(2)?.takeIf(String::isNotBlank)
-                    var photo = it.getStringOrNull(3)
-                    if (canLookUp && number.isNotBlank()) {
-                        try {
-                            val person = people.getOrPut(number) { lookUp(number) }
-                            cachedName = person?.name
-                            photo = person?.photoUri
-                        } catch (_: SecurityException) {
-                            canLookUp = false
-                        }
-                    }
                     add(
-                        CallEntry(
-                            id = it.getLong(0),
-                            number = number,
-                            name = cachedName,
-                            photoUri = photo,
-                            type = callType(it.getInt(4)),
-                            date = it.getLong(5),
-                            durationSeconds = it.getLong(6),
+                        Row(
+                            it.getLong(0), it.getStringOrNull(1).orEmpty(), it.getStringOrNull(2)?.takeIf(String::isNotBlank),
+                            it.getStringOrNull(3), it.getInt(4), it.getLong(5), it.getLong(6),
                         ),
                     )
                 }
             }
         }
+        val numbers = rows.mapTo(HashSet()) { it.number }.filter(String::isNotBlank)
+        var canLookUp = true
+        val people: (String) -> KnownCaller? = try {
+            if (numbers.size > ONE_BY_ONE) {
+                val saved = savedNumbers()
+                // Nothing saved, or contacts that can't be read: the log's own names, then.
+                if (saved.isEmpty()) canLookUp = false
+                ({ number -> saved[tailOf(number)] })
+            } else {
+                val found = numbers.associateWith { lookUp(it) }
+                ({ number -> found[number] })
+            }
+        } catch (_: SecurityException) {
+            canLookUp = false
+            ({ _ -> null })
+        }
+        return rows.map { row ->
+            val person = if (canLookUp && row.number.isNotBlank()) people(row.number) else null
+            CallEntry(
+                id = row.id,
+                number = row.number,
+                name = if (canLookUp) person?.name else row.cachedName,
+                photoUri = if (canLookUp) person?.photoUri else row.photo,
+                type = callType(row.type),
+                date = row.date,
+                durationSeconds = row.seconds,
+            )
+        }
     }
+
+    /**
+     * The calls with [text] in them: digits anywhere in the number, a contact whose name matches, or one
+     * of [numbers] (those whose label matches). Asked of the log itself, so the whole history is searched,
+     * not only what the recents have read.
+     */
+    suspend fun search(text: String, numbers: Collection<String>, limit: Int = SEARCH_LIMIT): List<CallEntry> =
+        withContext(Dispatchers.IO) {
+            val digits = text.filter(Char::isDigit)
+            val tails = numbers.mapTo(LinkedHashSet(), ::tailOf)
+            if (text.any(Char::isLetter)) {
+                runCatching {
+                    val filter = Uri.withAppendedPath(ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI, Uri.encode(text))
+                    resolver.query(filter, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use {
+                        while (it.moveToNext() && tails.size < MAX_NAMED) it.getStringOrNull(0)?.let { n -> tails += tailOf(n) }
+                    }
+                }
+            }
+            val parts = ArrayList<String>()
+            val args = ArrayList<String>()
+            if (digits.length >= 2) {
+                parts += "${Calls.NUMBER} LIKE ?"
+                args += "%$digits%"
+            }
+            tails.filter { it.length >= MIN_TAIL }.take(MAX_NAMED).forEach {
+                parts += "${Calls.NUMBER} LIKE ?"
+                args += "%$it"
+            }
+            if (parts.isEmpty()) emptyList() else query(parts.joinToString(" OR "), args.toTypedArray(), limit)
+        }
 
     /** Removes the calls from the phone's call log; the app is the default phone app, so it may. */
     suspend fun delete(ids: Collection<Long>): Unit = withContext(Dispatchers.IO) {
@@ -151,10 +212,39 @@ class CallLogRepository(context: Context) {
 
     /** The contact behind each of [numbers]; numbers outside the contacts are left out. */
     suspend fun knownCallers(numbers: Collection<String>): Map<String, KnownCaller> = withContext(Dispatchers.IO) {
-        numbers.filter(String::isNotBlank).mapNotNull { number ->
+        val wanted = numbers.filter(String::isNotBlank)
+        // A long history has more numbers than it is worth asking about one by one: the saved numbers
+        // are read once and matched by their last digits.
+        if (wanted.size > ONE_BY_ONE) {
+            val saved = savedNumbers()
+            return@withContext wanted.mapNotNull { number -> saved[tailOf(number)]?.let { number to it } }.toMap()
+        }
+        wanted.mapNotNull { number ->
             runCatching { lookUp(number) }.getOrNull()?.let { number to it }
         }.toMap()
     }
+
+    /** Every saved number by its last digits, with the name and photo of its contact. */
+    private fun savedNumbers(): Map<String, KnownCaller> {
+        val phone = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.NORMALIZED_NUMBER,
+            NameOrder.nameColumn, ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI,
+        )
+        val found = HashMap<String, KnownCaller>()
+        runCatching {
+            resolver.query(phone, projection, null, null, null)?.use {
+                while (it.moveToNext()) {
+                    val name = it.getStringOrNull(2)?.takeIf(String::isNotBlank) ?: continue
+                    val number = it.getStringOrNull(1) ?: it.getStringOrNull(0) ?: continue
+                    found.putIfAbsent(tailOf(number), KnownCaller(name, it.getStringOrNull(3)))
+                }
+            }
+        }
+        return found
+    }
+
+    private fun tailOf(number: String) = number.filter(Char::isDigit).takeLast(TAIL_DIGITS)
 
     private fun lookUp(number: String): KnownCaller? {
         val uri = Uri.withAppendedPath(PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))

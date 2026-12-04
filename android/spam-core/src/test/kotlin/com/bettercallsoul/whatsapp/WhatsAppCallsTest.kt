@@ -227,3 +227,56 @@ class TelecomCoverageTest {
         assertFalse(coverage.covers(1_100_000))
     }
 }
+
+class CallStyleNoticesTest {
+    private fun read(title: String?, text: String? = "", category: String? = "call", chronometer: Boolean = false, type: Int = 0, video: Boolean = false) =
+        CallStyleNotices.read(title, text, category, chronometer, type, video)
+
+    @Test
+    fun theStyleSaysWhetherItRingsOrIsOn() {
+        assertEquals(CallNotice("Ayşe", video = false, phase = CallPhase.Ringing), read("Ayşe", "Meet", type = CallStyleNotices.TYPE_INCOMING))
+        assertEquals(CallPhase.Dialing, read("Ayşe", "Calling…", type = CallStyleNotices.TYPE_ONGOING)?.phase)
+        assertEquals(CallPhase.Ongoing, read("Ayşe", "", chronometer = true, type = CallStyleNotices.TYPE_ONGOING)?.phase)
+    }
+
+    @Test
+    fun videoFromTheFlagOrTheWords() {
+        assertTrue(read("Ayşe", type = CallStyleNotices.TYPE_INCOMING, video = true)?.video == true)
+        assertTrue(read("Ayşe", "Incoming video call", type = CallStyleNotices.TYPE_INCOMING)?.video == true)
+    }
+
+    @Test
+    fun missedCallsAndOtherNotifications() {
+        assertEquals(CallPhase.Missed, read("Ayşe", "Missed call", category = "missed_call")?.phase)
+        assertEquals(CallPhase.Missed, read("Ayşe", "", category = "missed_call")?.phase)
+        assertNull(read("Meet", "Your meeting starts soon", category = "reminder"))
+        assertNull(read("", "", type = CallStyleNotices.TYPE_INCOMING, category = "msg"))
+    }
+
+    /** As Meet posted them on a Galaxy S21 (2026-12-04): the call in its call style, the missed ones as messages. */
+    @Test
+    fun theNotificationsSeenFromMeet() {
+        assertEquals(
+            CallNotice("Kamil Yeşil", video = false, phase = CallPhase.Ongoing),
+            read("Kamil Yeşil", "Tap to return to the call", category = null, chronometer = true, type = CallStyleNotices.TYPE_ONGOING),
+        )
+        assertEquals(CallNotice("Kamil Yeşil", video = false, phase = CallPhase.Missed), read("Kamil Yeşil", "Missed audio call", category = "missed_call"))
+        assertEquals(CallNotice("Kamil Yeşil", video = true, phase = CallPhase.Missed), read("Kamil Yeşil", "Missed video call", category = "missed_call"))
+        // The ringing one names nobody: Telecom has that call.
+        assertNull(read("", "", category = "call"))
+    }
+
+    @Test
+    fun theTrackerNamesItsApp() {
+        val tracker = WhatsAppCallTracker(CallApp.Meet)
+        tracker.onNotice(CallNotice("Ayşe", false, CallPhase.Dialing), 1_000)
+        tracker.onNotice(CallNotice("Ayşe", false, CallPhase.Ongoing, talkingSince = 2_000), 2_000)
+        tracker.onRemoved(12_000)
+        val call = assertNotNull(tracker.flush(20_000, 3_000))
+        assertEquals(CallApp.Meet, call.app)
+        assertEquals(CallOutcome.Outgoing, call.outcome)
+        assertEquals(10, call.seconds)
+        assertEquals(CallApp.Meet, CallApp.of("com.google.android.apps.tachyon"))
+        assertFalse(CallApp.of("com.example") != null)
+    }
+}

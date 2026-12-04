@@ -4,6 +4,16 @@ import com.bettercallsoul.spam.SearchText
 
 enum class CallPhase { Ringing, Dialing, Ongoing, Missed }
 
+/** The internet calling apps whose calls are followed: their name is what the log keeps. */
+enum class CallApp(val packages: Set<String>) {
+    WhatsApp(setOf("com.whatsapp", "com.whatsapp.w4b")),
+    Meet(setOf("com.google.android.apps.tachyon"));
+
+    companion object {
+        fun of(packageName: String?): CallApp? = entries.firstOrNull { packageName in it.packages }
+    }
+}
+
 data class CallNotice(
     val name: String,
     val video: Boolean,
@@ -23,6 +33,7 @@ data class FinishedCall(
     val date: Long,
     /** How long the two talked; for a missed call, how long it rang, when that was seen. */
     val seconds: Long,
+    val app: CallApp = CallApp.WhatsApp,
 )
 
 /** What Telecom knows of a finished call: exact times, where the notifications leave a guess. */
@@ -35,6 +46,7 @@ data class TelecomCall(
     /** 0 if nobody answered. */
     val connectedAt: Long,
     val endedAt: Long,
+    val app: CallApp = CallApp.WhatsApp,
 ) {
     fun finished(): FinishedCall {
         val answered = connectedAt > 0
@@ -48,7 +60,7 @@ data class TelecomCall(
             outcome == CallOutcome.Missed -> endedAt - createdAt
             else -> 0
         }
-        return FinishedCall(name, number, video, outcome, createdAt, millis.coerceAtLeast(0) / 1000)
+        return FinishedCall(name, number, video, outcome, createdAt, millis.coerceAtLeast(0) / 1000, app)
     }
 }
 
@@ -130,11 +142,48 @@ object WhatsAppNotices {
 }
 
 /**
+ * Reads a call notification of Android's own call style, as Google Meet posts them: the kind of
+ * notification says whether the call rings or is on, the title names the other side. Where the style
+ * says nothing, the words are read as WhatsApp's are.
+ */
+object CallStyleNotices {
+    private const val CATEGORY_CALL = "call"
+    private const val CATEGORY_MISSED = "missed_call"
+
+    /** Android's Notification.CallStyle kinds. */
+    const val TYPE_INCOMING = 1
+    const val TYPE_ONGOING = 2
+    const val TYPE_SCREENING = 3
+
+    fun read(title: String?, text: String?, category: String?, chronometer: Boolean, callType: Int, video: Boolean): CallNotice? {
+        val who = title.orEmpty().trim()
+        if (category == CATEGORY_MISSED) {
+            val words = WhatsAppNotices.read(title, text, category, chronometer)
+            return words?.copy(video = words.video || video) ?: who.takeIf { it.isNotEmpty() }?.let { CallNotice(it, video, CallPhase.Missed) }
+        }
+        val phase = when (callType) {
+            TYPE_INCOMING, TYPE_SCREENING -> CallPhase.Ringing
+            TYPE_ONGOING -> if (chronometer) CallPhase.Ongoing else CallPhase.Dialing
+            else -> null
+        }
+        if (phase == null || who.isEmpty()) {
+            if (category != CATEGORY_CALL) return null
+            val words = WhatsAppNotices.read(title, text, category, chronometer) ?: return null
+            return words.copy(video = words.video || video)
+        }
+        val label = SearchText.fold(text.orEmpty())
+        return CallNotice(who, video || VIDEO.any { it in label }, phase)
+    }
+
+    private val VIDEO = listOf("video", "görüntülü", "فيديو", "видео", "vídeo", "vidéo").map(SearchText::fold)
+}
+
+/**
  * Follows a call through its notifications: ringing or dialing, maybe talking, then gone. Notifications
  * replace one another as a call moves on, so a removal only counts after [flush] finds nothing new
  * came within the grace time. One call at a time, as WhatsApp itself does.
  */
-class WhatsAppCallTracker {
+class WhatsAppCallTracker(private val app: CallApp = CallApp.WhatsApp) {
     private class Live(val name: String, var number: String, var video: Boolean, val incoming: Boolean, val startedAt: Long) {
         var answeredAt: Long? = null
         var removedAt: Long? = null
@@ -182,7 +231,7 @@ class WhatsAppCallTracker {
         // WhatsApp's "missed call" note for a ring already counted when it stopped.
         if (notice.name == lastMissedName && now - lastMissedAt < SAME_MISSED_MILLIS) return null
         remember(notice.name, now)
-        return FinishedCall(notice.name, notice.number, notice.video, CallOutcome.Missed, now, 0)
+        return FinishedCall(notice.name, notice.number, notice.video, CallOutcome.Missed, now, 0, app)
     }
 
     private fun finish(call: Live, end: Long): FinishedCall {
@@ -198,7 +247,7 @@ class WhatsAppCallTracker {
             outcome == CallOutcome.Missed -> (end - call.startedAt) / 1000
             else -> 0
         }
-        return FinishedCall(call.name, call.number, call.video, outcome, call.startedAt, seconds)
+        return FinishedCall(call.name, call.number, call.video, outcome, call.startedAt, seconds, app)
     }
 
     private fun remember(name: String, at: Long) {

@@ -39,6 +39,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.bettercallsoul.ExternalCalls
+import com.bettercallsoul.calllog.WhatsAppKind
 import com.bettercallsoul.calllog.CallEntry
 import androidx.core.net.toUri
 import com.bettercallsoul.spam.PhoneNumbers
@@ -296,7 +298,8 @@ fun sendSwipeMessage(context: Context, number: String) {
 
 /**
  * Calls back the way a call came. A WhatsApp call goes back through WhatsApp when the contact has its
- * call action, else to the chat, where the call button is; a normal call is left to [onCall].
+ * call action, else to the chat, where the call button is; a Meet call through Meet; a normal call is
+ * left to [onCall]. A video call asks first.
  */
 suspend fun callBack(context: Context, entry: CallEntry, onCall: (String) -> Unit) {
     val kind = entry.whatsApp
@@ -304,10 +307,15 @@ suspend fun callBack(context: Context, entry: CallEntry, onCall: (String) -> Uni
         onCall(entry.number)
         return
     }
+    val who = entry.name ?: entry.number
+    if (entry.meet && ExternalCalls.meetInstalled(context)) {
+        ExternalCalls.meetBack(context, entry.number, kind == WhatsAppKind.Video, who)
+        return
+    }
     val actions = context.container.contacts.whatsAppActions(entry.number)
     val action = actions.firstOrNull { it.kind == kind } ?: actions.firstOrNull()
     when {
-        action != null -> openWhatsApp(context, action)
+        action != null -> ExternalCalls.whatsApp(context, action, who)
         !openWhatsAppChat(context, entry.number) -> onCall(entry.number)
     }
 }

@@ -20,6 +20,12 @@ val CallGreen = Color(0xFF12A85F)
 val EndRed = Color(0xFFE5484D)
 val MessageBlue = Color(0xFF2F8CF0)
 val WhatsAppGreen = Color(0xFF25D366)
+
+/** Google Meet's yellow, on its buttons and the keypad's video call. */
+val MeetYellow = Color(0xFFF9AB00)
+
+/** An internet call that asks which app: neither WhatsApp's nor Meet's colour. */
+val InternetIndigo = Color(0xFF5C6BC0)
 val SpamOrange = Color(0xFFF2994A)
 
 private val Dark = darkColorScheme(

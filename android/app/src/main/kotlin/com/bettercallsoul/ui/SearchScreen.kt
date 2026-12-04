@@ -88,6 +88,7 @@ import androidx.compose.material3.TextButton
 import com.bettercallsoul.calllog.CallEntry
 import com.bettercallsoul.calllog.SearchableContact
 import com.bettercallsoul.container
+import kotlinx.coroutines.delay
 import com.bettercallsoul.spam.SearchText
 import com.bettercallsoul.telecom.CallerDirectory
 
@@ -160,12 +161,20 @@ fun SearchScreen(
         val pool = inSources?.let { ids -> contacts.filter { it.id in ids } } ?: contacts
         if (text.isEmpty()) emptyList() else matchContacts(pool, text)
     }
-    val rows = remember(calls, labels, text) {
+    // The calls ask the whole log, once typing has paused for half a second.
+    var found by remember { mutableStateOf<Pair<String, List<CallEntry>>?>(null) }
+    LaunchedEffect(text) {
+        if (text.isEmpty()) return@LaunchedEffect
+        delay(SEARCH_PAUSE_MILLIS)
+        found = text to app.searchCalls(text)
+    }
+    val searchedCalls = found?.takeIf { it.first == text }?.second.orEmpty()
+    val rows = remember(searchedCalls, labels, text) {
         if (text.isEmpty()) {
             emptyList()
         } else {
             collapseRepeats(
-                calls.filter { call ->
+                searchedCalls.filter { call ->
                     listOfNotNull(call.name, labels[CallerDirectory.keyOf(call.number)], call.number)
                         .any { SearchText.find(it, text) != null }
                 },

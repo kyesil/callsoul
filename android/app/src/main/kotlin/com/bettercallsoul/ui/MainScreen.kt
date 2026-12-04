@@ -163,7 +163,7 @@ private val RouteStackSaver = listSaver<SnapshotStateList<Route>, String>(
     },
 )
 
-private enum class Tab(val label: Int, val icon: ImageVector) {
+internal enum class Tab(val label: Int, val icon: ImageVector) {
     Home(R.string.tab_home, Icons.Outlined.Home),
     Keypad(R.string.tab_keypad, Icons.Outlined.Dialpad),
     Search(R.string.tab_search, Icons.Outlined.Search),
@@ -189,7 +189,8 @@ fun MainScreen(
     onCloseSuggestion: (Suggestion) -> Unit = {},
 ) {
     val context = LocalContext.current
-    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    // The tab chosen in Settings when the app starts; after that, the one last shown.
+    var tab by rememberSaveable { mutableStateOf(context.container.startTab) }
     var digits by rememberSaveable { mutableStateOf("") }
     // Search opens with the keyboard up and an empty field when its tab is chosen, not on the way
     // back from a result, which keeps the query. Its back arrow returns to the tab it came from.
@@ -211,9 +212,12 @@ fun MainScreen(
     var toTop by remember { mutableStateOf(emptyMap<Tab, Int>()) }
     // Closed on Home it stays away only until the app is opened again.
     var defaultBannerClosed by remember { mutableStateOf(false) }
+    // Back in front after being left, the list in view goes to its top, if the user wants that.
+    var leftOnce by remember { mutableStateOf(false) }
     LifecycleStartEffect(Unit) {
         defaultBannerClosed = false
-        onStopOrDispose { }
+        if (leftOnce && context.container.topOnReturn && stack.isEmpty()) toTop = toTop + (tab to (toTop[tab] ?: 0) + 1)
+        onStopOrDispose { leftOnce = true }
     }
 
     LaunchedEffect(missedRequest) {

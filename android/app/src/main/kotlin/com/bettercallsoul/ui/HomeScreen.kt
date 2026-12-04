@@ -6,6 +6,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.BarChart
+import com.bettercallsoul.ExternalCalls
 import com.bettercallsoul.calllog.BirthdayNear
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.filled.Cake
@@ -116,6 +117,7 @@ fun HomeScreen(
     val list = rememberLazyListState()
     LaunchedEffect(toTop) { if (toTop > 0) list.animateScrollToItem(0) }
     val app = LocalContext.current.container
+    val meetHere = ExternalCalls.meetInstalled(LocalContext.current)
     val scope = rememberCoroutineScope()
     val contacts by app.contactRows.collectAsStateWithLifecycle()
     val favorites = remember(contacts) { contacts.favoritesInOrder() }
@@ -130,7 +132,7 @@ fun HomeScreen(
     val menu = rememberQuickMenu(onCall)
     var origin by remember { mutableStateOf(Offset.Zero) }
     val quickTarget: suspend (String) -> QuickTarget? = { number ->
-        number.takeIf { it.isNotBlank() }?.let { QuickTarget(it, app.contacts.whatsAppActions(it)) }
+        number.takeIf { it.isNotBlank() }?.let { QuickTarget(it, app.contacts.whatsAppActions(it), meetHere) }
     }
 
     // On the tiles a tap opens the profile and a double tap calls the default number.

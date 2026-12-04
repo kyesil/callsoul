@@ -113,6 +113,8 @@ import com.bettercallsoul.LauncherIcon
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.bettercallsoul.container
+import com.bettercallsoul.ExternalCalls
+import com.bettercallsoul.ExternalApp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -149,6 +151,9 @@ import java.io.File
 /** The groups the settings are sorted into: the first page lists them and each opens a page of its own. */
 private enum class SettingsGroup(val title: Int, val icon: ImageVector) {
     Calls(R.string.settings_group_calls, Icons.Outlined.Call),
+
+    /** Not a page of settings: the Bluetooth menu itself opens from the first page. */
+    Bluetooth(R.string.devices_title, Icons.Outlined.Bluetooth),
     Spam(R.string.settings_group_spam, Icons.Outlined.Shield),
     Contacts(R.string.settings_group_contacts, Icons.Outlined.People),
     WhatsApp(R.string.whatsapp, Icons.Outlined.Forum),
@@ -207,9 +212,10 @@ fun SettingsScreen(isDefaultDialer: Boolean, onRequestDefault: () -> Unit, onBac
                 app.missedSilent = it
             }
         },
-        SettingEntry(SettingsGroup.Calls, listOf(R.string.devices_title, R.string.devices_body, R.string.keep_route_title, R.string.driving_title)) {
+        SettingEntry(SettingsGroup.Bluetooth, listOf(R.string.devices_title, R.string.devices_body, R.string.keep_route_title, R.string.driving_title)) {
             LinkCard(Icons.Outlined.Bluetooth, R.string.devices_title, R.string.devices_body) { onOpen(Route.Devices) }
         },
+        SettingEntry(SettingsGroup.Calls, listOf(R.string.external_app_title, R.string.external_app_body, R.string.external_confirm_title)) { ExternalAppSettings() },
         SettingEntry(SettingsGroup.Calls, listOf(R.string.dnd_title, R.string.dnd_body)) { DndSettings() },
         SettingEntry(SettingsGroup.Contacts, listOf(R.string.dup_title, R.string.dup_body)) {
             LinkCard(Icons.Outlined.JoinInner, R.string.dup_title, R.string.dup_body) { onOpen(Route.Duplicates) }
@@ -240,6 +246,7 @@ fun SettingsScreen(isDefaultDialer: Boolean, onRequestDefault: () -> Unit, onBac
         SettingEntry(SettingsGroup.Looks, listOf(R.string.settings_theme_title, R.string.theme_system, R.string.theme_light, R.string.theme_dark)) { ThemeSettings() },
         SettingEntry(SettingsGroup.Looks, listOf(R.string.settings_language_title)) { LanguageSettings() },
         SettingEntry(SettingsGroup.Looks, listOf(R.string.icon_title, R.string.icon_body)) { LauncherIconSettings() },
+        SettingEntry(SettingsGroup.Looks, listOf(R.string.start_tab_title, R.string.start_tab_body, R.string.top_on_return_title, R.string.top_on_return_body)) { StartTabSettings() },
         SettingEntry(SettingsGroup.Looks, listOf(R.string.settings_animations_title, R.string.settings_animations_body)) { AnimationSettings() },
         SettingEntry(SettingsGroup.Looks, listOf(R.string.settings_swipe_title, R.string.settings_swipe_body, R.string.settings_swipe_message)) { SwipeSettings() },
         SettingEntry(SettingsGroup.Looks, listOf(R.string.settings_quick_menu_title, R.string.settings_quick_menu_body)) { QuickMenuSettings() },
@@ -280,8 +287,14 @@ fun SettingsScreen(isDefaultDialer: Boolean, onRequestDefault: () -> Unit, onBac
                                         modifier = Modifier.padding(start = 62.dp),
                                     )
                                 }
-                                val summary = entries.filter { it.group == each }.joinToString(", ") { resources.getString(it.words.first()) }
-                                GroupRow(each, summary) { groupName = each.name }
+                                val summary = if (each == SettingsGroup.Bluetooth) {
+                                    resources.getString(R.string.devices_body)
+                                } else {
+                                    entries.filter { it.group == each }.joinToString(", ") { resources.getString(it.words.first()) }
+                                }
+                                GroupRow(each, summary) {
+                                    if (each == SettingsGroup.Bluetooth) onOpen(Route.Devices) else groupName = each.name
+                                }
                             }
                         }
                     }
@@ -466,6 +479,94 @@ private fun ToneSettings() {
     SwitchCard(R.string.tone_end_title, R.string.tone_end_body, end) {
         end = it
         app.toneOnEnd = it
+    }
+}
+
+/**
+ * Which app an internet voice or video call goes to, or ask each time; and whether a set app still asks
+ * first. Only the apps on the phone can be picked.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExternalAppSettings() {
+    val context = LocalContext.current
+    val app = context.container
+    val here = remember {
+        mapOf(
+            ExternalApp.Ask to true,
+            ExternalApp.WhatsApp to WhatsAppCallListener.whatsAppInstalled(context),
+            ExternalApp.Meet to ExternalCalls.meetInstalled(context),
+        )
+    }
+    @Composable
+    fun Choices(label: Int, video: Boolean) {
+        val current = if (video) app.externalVideoApp else app.externalVoiceApp
+        Text(stringResource(label), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ExternalApp.entries.forEach { choice ->
+                FilterChip(
+                    selected = current == choice,
+                    enabled = here[choice] == true,
+                    onClick = { app.saveExternalApp(video, choice) },
+                    label = {
+                        Text(stringResource(when (choice) {
+                            ExternalApp.Ask -> R.string.external_ask
+                            ExternalApp.WhatsApp -> R.string.whatsapp
+                            ExternalApp.Meet -> R.string.meet
+                        }))
+                    },
+                )
+            }
+        }
+    }
+    Card {
+        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+            Text(stringResource(R.string.external_app_title), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+            Text(stringResource(R.string.external_app_body), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Choices(R.string.voice_call_internet, video = false)
+            Choices(R.string.video_call, video = true)
+            val anySet = app.externalVideoApp != ExternalApp.Ask || app.externalVoiceApp != ExternalApp.Ask
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.external_confirm_title), fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text(stringResource(R.string.external_confirm_body), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = app.confirmExternal, enabled = anySet, onCheckedChange = app::saveConfirmExternal)
+            }
+        }
+    }
+}
+
+/** The tab the app opens on, and whether coming back puts the list in view at its top. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StartTabSettings() {
+    val app = LocalContext.current.container
+    var start by remember { mutableStateOf(app.startTab) }
+    var top by remember { mutableStateOf(app.topOnReturn) }
+    Card {
+        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+            Text(stringResource(R.string.start_tab_title), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+            Text(stringResource(R.string.start_tab_body), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(6.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Tab.entries.forEach { tab ->
+                    FilterChip(
+                        selected = start == tab,
+                        onClick = {
+                            start = tab
+                            app.startTab = tab
+                        },
+                        label = { Text(stringResource(tab.label)) },
+                    )
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    SwitchCard(R.string.top_on_return_title, R.string.top_on_return_body, top) {
+        top = it
+        app.topOnReturn = it
     }
 }
 
