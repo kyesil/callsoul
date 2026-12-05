@@ -34,7 +34,7 @@ class WhatsAppCallLog(
     suspend fun historyFor(numbers: Collection<String>, name: String? = null): List<CallEntry> = withContext(Dispatchers.IO) {
         val tails = numbers.mapTo(HashSet(), ::tail)
         dao.whatsAppCalls()
-            .filter { row -> if (row.number.isBlank()) row.name == name else tail(row.number) in tails }
+            .filter { row -> if (callable(row).isBlank()) row.name == name else tail(row.number) in tails }
             .map { row -> entry(row, shownName(row), null) }
     }
 
@@ -45,11 +45,14 @@ class WhatsAppCallLog(
     private fun shownName(row: WhatsAppCall): String? =
         row.name.takeUnless { row.number.isNotBlank() && looksLikeNumber(it) }
 
+    /** Older versions kept "WhatsApp Call", what a hidden number comes as, in place of the number. */
+    private fun callable(row: WhatsAppCall) = row.number.takeIf { it.any(Char::isDigit) }.orEmpty()
+
     private fun tail(number: String) = number.filter(Char::isDigit).takeLast(10)
 
     private fun entry(row: WhatsAppCall, name: String?, photoUri: String?) = CallEntry(
         id = -row.id,
-        number = row.number,
+        number = callable(row),
         name = name,
         photoUri = photoUri,
         type = when (row.outcome) {

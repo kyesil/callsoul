@@ -77,6 +77,7 @@ class WhatsAppCallListener : NotificationListenerService() {
         val app = appOf(sbn.packageName)
         val notice = notice(sbn) ?: return
         ExternalCalls.noteCallNotice(app)
+        if (notice.phase != CallPhase.Missed) WhatsAppTelecomCalls.noteNotice(app, notice.name, notice.number)
         // Some phones hold an idle app's notifications back and hand them over together, so the time
         // of arrival says little: the time of posting is the one that counts.
         val late = System.currentTimeMillis() - sbn.postTime

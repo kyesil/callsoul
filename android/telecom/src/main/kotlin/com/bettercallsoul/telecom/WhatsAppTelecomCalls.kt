@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
  */
 object WhatsAppTelecomCalls {
     private const val TAG = "WhatsAppCalls"
+    private const val NOTICE_SLACK_MILLIS = 5_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val coverage = CallApp.entries.associateWith { TelecomCoverage() }
@@ -30,6 +31,10 @@ object WhatsAppTelecomCalls {
     private val withVideo = mutableSetOf<Call>()
     private val live = mutableSetOf<Call>()
     private var save: suspend (FinishedCall) -> Unit = {}
+    private val noticed = mutableMapOf<CallApp, Noticed>()
+
+    /** Who a call's notification names, with the number when it gives one. */
+    private class Noticed(val name: String, val number: String, val at: Long)
 
     private val _inCall = MutableStateFlow(false)
 
@@ -50,6 +55,14 @@ object WhatsAppTelecomCalls {
 
     fun init(save: suspend (FinishedCall) -> Unit) {
         this.save = save
+    }
+
+    /**
+     * What the app's call notification says of the other side. Someone who keeps their number hidden
+     * comes to Telecom as "WhatsApp Call" with no number: the notification still has their name.
+     */
+    fun noteNotice(app: CallApp, name: String, number: String) {
+        if (name.isNotBlank() || number.isNotBlank()) noticed[app] = Noticed(name, number, System.currentTimeMillis())
     }
 
     /** Whether a call of [app] that began at [start] is one Telecom told about, so its notifications add nothing. */
@@ -82,9 +95,12 @@ object WhatsAppTelecomCalls {
         val end = System.currentTimeMillis()
         coverage.getValue(app).closed(end)
         _inCall.value = coverage.values.any { it.active }
-        val number = details.handle?.schemeSpecificPart.orEmpty()
+        val handle = details.handle?.schemeSpecificPart.orEmpty()
+        val notice = noticed.remove(app)?.takeIf { it.at >= details.creationTimeMillis - NOTICE_SLACK_MILLIS }
+        val number = handle.takeIf(::isPhoneNumber) ?: notice?.number?.takeIf(::isPhoneNumber).orEmpty()
+        val shown = details.callerDisplayName?.takeIf { it.isNotBlank() && it != handle }
         val finished = TelecomCall(
-            name = details.callerDisplayName?.takeIf { it.isNotBlank() } ?: number,
+            name = shown ?: notice?.name?.takeIf { it.isNotBlank() } ?: number,
             number = number,
             video = withVideo.remove(call),
             incoming = isIncoming(call),
@@ -96,6 +112,9 @@ object WhatsAppTelecomCalls {
         DebugLog.i(TAG, "telecom $app ${finished.outcome} video=${finished.video} seconds=${finished.seconds}")
         scope.launch { save(finished) }
     }
+
+    /** "WhatsApp Call" is what a hidden number comes as: not a number to call back. */
+    private fun isPhoneNumber(text: String) = text.count(Char::isDigit) >= 3 && text.none(Char::isLetter)
 
     private fun appOf(call: Call): CallApp? =
         if (hasOwnScreen(call)) CallApp.of(call.details.accountHandle?.componentName?.packageName) else null
