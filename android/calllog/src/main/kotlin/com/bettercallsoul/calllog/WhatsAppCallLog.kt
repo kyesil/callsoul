@@ -6,6 +6,8 @@ import com.bettercallsoul.whatsapp.FinishedCall
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -20,7 +22,9 @@ class WhatsAppCallLog(
     private val contacts: ContactsRepository,
     private val keepDays: () -> Int = { CallHistory.KEEP_DAYS },
 ) {
-    fun observe(): Flow<List<CallEntry>> = dao.observeWhatsAppCalls()
+    /** Read again when a contact changes too, so a new name or photo shows on the calls already kept. */
+    fun observe(): Flow<List<CallEntry>> = combine(dao.observeWhatsAppCalls(), callLog.contactChanges()) { rows, _ -> rows }
+        .conflate()
         .map { rows ->
             val known = callLog.knownCallers(rows.mapTo(HashSet()) { it.number })
             rows.map { row ->

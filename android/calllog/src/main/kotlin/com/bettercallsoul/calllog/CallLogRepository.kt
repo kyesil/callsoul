@@ -85,6 +85,12 @@ class CallLogRepository(context: Context) {
         refreshes.tryEmit(Unit)
     }
 
+    /**
+     * Ticks once at the start and whenever a contact changes, here or in another app: names and photos
+     * shown beside calls come from the address book.
+     */
+    fun contactChanges(): Flow<Unit> = merge(changes(ContactsContract.Contacts.CONTENT_URI), refreshes).conflate()
+
     /** Re-reads when the log changes, and when contacts do, since names come from the address book. */
     fun observe(limit: Int = 300): Flow<List<CallEntry>> =
         merge(changes(Calls.CONTENT_URI), changes(ContactsContract.Contacts.CONTENT_URI), refreshes)
