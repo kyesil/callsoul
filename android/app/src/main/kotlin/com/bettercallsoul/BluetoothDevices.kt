@@ -77,7 +77,22 @@ class BluetoothDevices(context: Context, defaultMessage: String) : CallDevices {
             ?: DrivingAction.DeclineWithMessage
     override val drivingAction: DrivingAction get() = if (drivingEnabled) drivingChoice else DrivingAction.Nothing
     override val drivingDelaySeconds: Int get() = prefs.getInt(KEY_DRIVING_DELAY, 5)
-    override val drivingMessage: String get() = prefs.getString(KEY_DRIVING_MESSAGE, null)?.ifBlank { null } ?: fallbackMessage
+    // The default text until the user writes one; a text wiped to nothing means decline without one.
+    override val drivingMessage: String get() = prefs.getString(KEY_DRIVING_MESSAGE, null) ?: fallbackMessage
+    override val drivingSparesFavourites: Boolean get() = prefs.getBoolean(KEY_DRIVING_FAVOURITES, false)
+
+    override fun isFavourite(number: String): Boolean {
+        if (number.isBlank()) return false
+        if (app.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return false
+        val uri = android.net.Uri.withAppendedPath(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(number))
+        return runCatching {
+            app.contentResolver.query(uri, arrayOf(android.provider.ContactsContract.PhoneLookup.STARRED), null, null, null)?.use { c ->
+                var starred = false
+                while (c.moveToNext()) if (c.getInt(0) == 1) starred = true
+                starred
+            } ?: false
+        }.getOrDefault(false)
+    }
 
     fun setRules(value: Boolean) = change { putBoolean(KEY_RULES, value) }
     fun setWhatsAppRules(value: Boolean) = change { putBoolean(KEY_WHATSAPP_RULES, value) }
@@ -87,6 +102,7 @@ class BluetoothDevices(context: Context, defaultMessage: String) : CallDevices {
     fun setDrivingAction(value: DrivingAction) = change { putString(KEY_DRIVING, value.name) }
     fun setDrivingDelay(seconds: Int) = change { putInt(KEY_DRIVING_DELAY, seconds) }
     fun setDrivingMessage(text: String) = change { putString(KEY_DRIVING_MESSAGE, text) }
+    fun setDrivingSparesFavourites(value: Boolean) = change { putBoolean(KEY_DRIVING_FAVOURITES, value) }
 
     /** Listing the paired devices needs the Bluetooth permission from Android 12 on. */
     fun canList(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
@@ -241,6 +257,7 @@ class BluetoothDevices(context: Context, defaultMessage: String) : CallDevices {
         const val KEY_DRIVING = "driving_action"
         const val KEY_DRIVING_DELAY = "driving_delay"
         const val KEY_DRIVING_MESSAGE = "driving_message"
+        const val KEY_DRIVING_FAVOURITES = "driving_spare_favourites"
         const val DEVICE = "device:"
         val BLUETOOTH_OUTPUTS = setOf(
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET,

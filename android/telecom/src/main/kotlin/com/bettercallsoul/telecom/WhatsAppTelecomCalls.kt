@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
  * WhatsApp's and Meet's calls as they report them to Telecom, with the moments they were answered and
  * ended. They come here only to be written down: they never reach [CallManager], so no screen of ours
  * opens and the app keeps its own. Calls of other apps with their own screens are left alone. The pill
- * and the sound go by WhatsApp's calls only.
+ * and the sound go by both apps' calls.
  */
 object WhatsAppTelecomCalls {
     private const val TAG = "WhatsAppCalls"
@@ -33,14 +33,14 @@ object WhatsAppTelecomCalls {
 
     private val _inCall = MutableStateFlow(false)
 
-    /** A WhatsApp call is going on and Telecom knows of it, so its sound can be moved from here. */
+    /** A WhatsApp or Meet call is going on and Telecom knows of it, so its sound can be moved from here. */
     val inCall: StateFlow<Boolean> = _inCall.asStateFlow()
 
     private val _video = MutableStateFlow(false)
 
     /**
-     * A WhatsApp call going on right now is a video call. WhatsApp tells Telecom so, while its
-     * notification text says only "Calling" on some phones.
+     * A WhatsApp or Meet call going on right now is a video call. The app tells Telecom so, while
+     * WhatsApp's notification text says only "Calling" on some phones.
      */
     val video: StateFlow<Boolean> = _video.asStateFlow()
 
@@ -66,8 +66,7 @@ object WhatsAppTelecomCalls {
         DebugLog.i(TAG, "telecom added, app=$app, incoming=${isIncoming(call)}")
         coverage.getValue(app).opened()
         addedAt[app] = System.currentTimeMillis()
-        _inCall.value = coverage.getValue(CallApp.WhatsApp).active
-        if (app != CallApp.WhatsApp) return
+        _inCall.value = coverage.values.any { it.active }
         live += call
         noteVideo(call)
         call.registerCallback(callback)
@@ -75,18 +74,14 @@ object WhatsAppTelecomCalls {
 
     internal fun onCallRemoved(call: Call) {
         val app = appOf(call) ?: return
-        if (app == CallApp.WhatsApp) {
-            call.unregisterCallback(callback)
-            noteVideo(call)
-            live -= call
-            _video.value = live.any { VideoProfile.isVideo(it.details.videoState) }
-        } else if (VideoProfile.isVideo(call.details.videoState)) {
-            withVideo += call
-        }
+        call.unregisterCallback(callback)
+        noteVideo(call)
+        live -= call
+        _video.value = live.any { VideoProfile.isVideo(it.details.videoState) }
         val details = call.details
         val end = System.currentTimeMillis()
         coverage.getValue(app).closed(end)
-        _inCall.value = coverage.getValue(CallApp.WhatsApp).active
+        _inCall.value = coverage.values.any { it.active }
         val number = details.handle?.schemeSpecificPart.orEmpty()
         val finished = TelecomCall(
             name = details.callerDisplayName?.takeIf { it.isNotBlank() } ?: number,

@@ -4,7 +4,7 @@ package com.bettercallsoul.telecom
 enum class DeviceRule { Always, KeepCall, Never }
 
 /** What happens to a call that rings while the phone is in a car. */
-enum class DrivingAction { Nothing, Answer, DeclineWithMessage }
+enum class DrivingAction { Nothing, Answer, DeclineWithMessage, Silent }
 
 /**
  * The Bluetooth menu, as the calls see it. Each part has a switch of its own; one that is off changes
@@ -32,7 +32,13 @@ interface CallDevices {
     /** Nothing while the driving switch is off. */
     val drivingAction: DrivingAction
     val drivingDelaySeconds: Int
+    /** The text a declined call gets; empty sends none. */
     val drivingMessage: String
+
+    /** Starred contacts ring as usual while driving. */
+    val drivingSparesFavourites: Boolean
+
+    fun isFavourite(number: String): Boolean
 
     companion object {
         val None: CallDevices = object : CallDevices {
@@ -45,6 +51,8 @@ interface CallDevices {
             override val drivingAction = DrivingAction.Nothing
             override val drivingDelaySeconds = 0
             override val drivingMessage = ""
+            override val drivingSparesFavourites = false
+            override fun isFavourite(number: String) = false
         }
     }
 }

@@ -173,7 +173,8 @@ fun Modifier.quickMenu(menu: QuickMenu, name: String, photoUri: String?, load: s
     if (!LocalContext.current.container.quickMenuEnabled) return@composed this
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val reach = with(density) { 32.dp.toPx() }
+    // How far the finger goes before a bubble lights: most of the way out, so it is near the bubble.
+    val reach = with(density) { Reach.toPx() }
     val radius = with(density) { Radius.toPx() }
     val middle = with(density) { PhotoMiddle.toPx() }
     val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -221,6 +222,7 @@ fun Modifier.quickMenu(menu: QuickMenu, name: String, photoUri: String?, load: s
 
 private val Bubble = 44.dp
 private val Radius = 96.dp
+private val Reach = 56.dp
 
 /**
  * The open menu over the screen, which [origin] says where it starts in the window: the page dimmed,

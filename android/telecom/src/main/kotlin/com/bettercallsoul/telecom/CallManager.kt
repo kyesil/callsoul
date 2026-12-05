@@ -373,8 +373,9 @@ object CallManager {
     }
 
     /**
-     * A call that rings in the car: with the user's choice it is answered, or turned down with a text,
-     * after a few seconds, unless the phone was picked up first. Not while another call is on.
+     * A call that rings in the car: with the user's choice, at once or after a few seconds, it goes
+     * silent, or is answered, or is turned down with a text (none if the text was wiped), unless the
+     * phone was picked up first. Favourites can be left to ring as usual. Not while another call is on.
      */
     private fun whileDriving(call: Call) {
         if (call.currentState != Call.STATE_RINGING || calls.size > 1) return
@@ -383,17 +384,30 @@ object CallManager {
         val inCar = devices.driving() || routes.any { it.type == AudioRouteType.Bluetooth && devices.isCar(it.name, it.address) }
         DebugLog.i(TAG, "ringing, driving=$inCar, action=$action")
         if (!inCar) return
+        val number = numberOf(call)
         scope.launch {
+            if (devices.drivingSparesFavourites &&
+                kotlinx.coroutines.withContext(Dispatchers.IO) { devices.isFavourite(number) }
+            ) {
+                DebugLog.i(TAG, "driving: a favourite, rings as usual")
+                return@launch
+            }
             kotlinx.coroutines.delay(devices.drivingDelaySeconds * 1000L)
             if (call.currentState != Call.STATE_RINGING || calls.size > 1) return@launch
             when (action) {
+                // Rings on without a sound; the call stays on screen to answer or let go.
+                DrivingAction.Silent -> {
+                    DebugLog.i(TAG, "driving: silent ring")
+                    silenceRinger()
+                }
                 DrivingAction.Answer -> {
                     DebugLog.i(TAG, "driving: answered")
                     call.answer(0)
                 }
                 DrivingAction.DeclineWithMessage -> {
-                    DebugLog.i(TAG, "driving: declined with a text")
-                    call.reject(true, devices.drivingMessage)
+                    val text = devices.drivingMessage.trim()
+                    DebugLog.i(TAG, if (text.isEmpty()) "driving: declined, no text" else "driving: declined with a text")
+                    if (text.isEmpty()) call.reject(false, null) else call.reject(true, text)
                 }
                 DrivingAction.Nothing -> Unit
             }

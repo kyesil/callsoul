@@ -493,15 +493,45 @@ class AppContainer(context: Context) {
 
     private fun externalApp(key: String) = ExternalApp.entries.firstOrNull { it.name == prefs.getString(key, null) } ?: ExternalApp.Ask
 
-    /** The tab the app opens on. */
+    /** The tab the app opens on, when it is a fixed one. */
     internal var startTab: Tab
         get() = Tab.entries.firstOrNull { it.name == prefs.getString(KEY_START_TAB, null) } ?: Tab.Home
         set(value) = prefs.edit { putString(KEY_START_TAB, value.name) }
+
+    /** The app opens on the tab it was left on instead of a fixed one. */
+    var startOnLastTab: Boolean
+        get() = prefs.getString(KEY_START_TAB, null) == START_LAST
+        set(value) = prefs.edit { putString(KEY_START_TAB, if (value) START_LAST else startTab.name) }
+
+    /** The tab last shown; Settings is a page over the tabs, so it is never this. */
+    internal var lastTab: Tab
+        get() = Tab.entries.firstOrNull { it.name == prefs.getString(KEY_LAST_TAB, null) } ?: Tab.Home
+        set(value) = prefs.edit { putString(KEY_LAST_TAB, value.name) }
+
+    /** The tab to open on now: the one chosen, or the one left. */
+    internal fun openingTab(): Tab = if (startOnLastTab) lastTab else startTab
+
+    /** Back after [freshAfterSeconds] or more in the background, the app starts over as if just opened. */
+    var freshAfterBreak: Boolean
+        get() = prefs.getBoolean(KEY_FRESH_AFTER, false)
+        set(value) = prefs.edit { putBoolean(KEY_FRESH_AFTER, value) }
+
+    var freshAfterSeconds: Int
+        get() = prefs.getInt(KEY_FRESH_AFTER_SECONDS, 20)
+        set(value) = prefs.edit { putInt(KEY_FRESH_AFTER_SECONDS, value) }
 
     /** Coming back to the app puts the list in view back at its top. */
     var topOnReturn: Boolean
         get() = prefs.getBoolean(KEY_TOP_ON_RETURN, true)
         set(value) = prefs.edit { putBoolean(KEY_TOP_ON_RETURN, value) }
+
+    /**
+     * What a number link from another app or a web page does: waits on the keypad ([LinkCallMode.Off],
+     * as Samsung's and Google's phone apps do), or starts a phone, WhatsApp or Meet call at once.
+     */
+    var linkCallMode: LinkCallMode
+        get() = LinkCallMode.entries.firstOrNull { it.name == prefs.getString(KEY_LINK_CALL_MODE, null) } ?: LinkCallMode.Off
+        set(value) = prefs.edit { putString(KEY_LINK_CALL_MODE, value.name) }
 
     /** The missed-call notification comes without a sound, for every caller. */
     var missedSilent: Boolean
@@ -642,7 +672,12 @@ class AppContainer(context: Context) {
         const val KEY_TONE_END = "tone_on_end"
         const val KEY_DECLINE_ON_KEY = "decline_on_key"
         const val KEY_MISSED_SILENT = "missed_silent"
+        const val KEY_LINK_CALL_MODE = "link_call_mode"
         const val KEY_START_TAB = "start_tab"
+        const val START_LAST = "Last"
+        const val KEY_LAST_TAB = "last_tab"
+        const val KEY_FRESH_AFTER = "fresh_after_break"
+        const val KEY_FRESH_AFTER_SECONDS = "fresh_after_seconds"
         const val KEY_TOP_ON_RETURN = "top_on_return"
         const val KEY_EXTERNAL_VIDEO = "external_video_app"
         const val KEY_EXTERNAL_VOICE = "external_voice_app"
@@ -733,3 +768,6 @@ class BcsApp : Application() {
 }
 
 val Context.container: AppContainer get() = (applicationContext as BcsApp).container
+
+/** What a number link does when it comes: [Off] puts it on the keypad. */
+enum class LinkCallMode { Off, Phone, WhatsApp, Meet }

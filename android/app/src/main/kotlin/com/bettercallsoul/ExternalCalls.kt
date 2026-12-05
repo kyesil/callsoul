@@ -67,11 +67,23 @@ object ExternalCalls {
         }
     }
 
+    /**
+     * The number with its country code, "+905321234567": Meet turns a number written the local way
+     * ("05321234567") down as one it can't call. The country is the phone's own.
+     */
+    private fun international(context: Context, number: String): String {
+        if (number.trim().startsWith("+")) return number
+        val phone = context.getSystemService(android.telephony.TelephonyManager::class.java)
+        val country = listOf(phone?.simCountryIso, phone?.networkCountryIso, java.util.Locale.getDefault().country)
+            .firstOrNull { !it.isNullOrBlank() }?.uppercase() ?: return number
+        return android.telephony.PhoneNumberUtils.formatNumberToE164(number, country) ?: number
+    }
+
     /** A Meet call to [number]; a video call asks first unless [asked]. */
     fun meet(context: Context, number: String, video: Boolean, who: String, asked: Boolean = false) {
         confirmIf(video && !asked, context, who, CallApp.Meet) {
             // Meet also calls a Google account by its address.
-            val target = if ('@' in number) Uri.fromParts("mailto", number, null) else Uri.fromParts("tel", number, null)
+            val target = if ('@' in number) Uri.fromParts("mailto", number, null) else Uri.fromParts("tel", international(context, number), null)
             val intent = Intent(MEET_CALL, target).setPackage(MEET_PACKAGE)
             if (!video) intent.putExtra(MEET_AUDIO_ONLY, true)
             if (start(context, intent, CallApp.Meet, "meet video=$video")) {

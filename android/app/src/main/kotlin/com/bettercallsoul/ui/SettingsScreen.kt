@@ -2,6 +2,7 @@ package com.bettercallsoul.ui
 
 import com.bettercallsoul.ThemeChoice
 import com.bettercallsoul.AppLook
+import com.bettercallsoul.LinkCallMode
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.JoinInner
@@ -123,7 +124,7 @@ import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Shield
@@ -156,7 +157,7 @@ private enum class SettingsGroup(val title: Int, val icon: ImageVector) {
     Bluetooth(R.string.devices_title, Icons.Outlined.Bluetooth),
     Spam(R.string.settings_group_spam, Icons.Outlined.Shield),
     Contacts(R.string.settings_group_contacts, Icons.Outlined.People),
-    WhatsApp(R.string.whatsapp, Icons.Outlined.Forum),
+    Internet(R.string.settings_group_internet, Icons.Outlined.Public),
     Pill(R.string.settings_pill_title, Icons.Outlined.SmartButton),
     Looks(R.string.settings_group_looks, Icons.Outlined.TouchApp),
     Storage(R.string.settings_group_storage, Icons.Outlined.History),
@@ -172,11 +173,11 @@ fun SettingsScreen(isDefaultDialer: Boolean, onRequestDefault: () -> Unit, onBac
     val resources = LocalResources.current
     var overlayAllowed by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     var lockCallsAllowed by remember { mutableStateOf(LockScreenCalls.allowed(context)) }
-    var whatsAppInstalled by remember { mutableStateOf(WhatsAppCallListener.whatsAppInstalled(context)) }
+    var callAppInstalled by remember { mutableStateOf(WhatsAppCallListener.callAppInstalled(context)) }
     LifecycleResumeEffect(Unit) {
         overlayAllowed = Settings.canDrawOverlays(context)
         lockCallsAllowed = LockScreenCalls.allowed(context)
-        whatsAppInstalled = WhatsAppCallListener.whatsAppInstalled(context)
+        callAppInstalled = WhatsAppCallListener.callAppInstalled(context)
         onPauseOrDispose { }
     }
     var groupName by rememberSaveable { mutableStateOf<String?>(null) }
@@ -184,7 +185,7 @@ fun SettingsScreen(isDefaultDialer: Boolean, onRequestDefault: () -> Unit, onBac
     var query by rememberSaveable { mutableStateOf("") }
     BackHandler(enabled = group != null) { groupName = null }
 
-    // Without WhatsApp on the phone its settings are left out, and its group with them.
+    // Without WhatsApp or Meet on the phone their call settings are left out.
     val entries = listOfNotNull(
         SettingEntry(SettingsGroup.Calls, listOf(R.string.lock_calls_title, R.string.lock_calls_body)) { LockCallsSettings(lockCallsAllowed) },
         SettingEntry(SettingsGroup.Spam, listOf(R.string.settings_lookup_title, R.string.settings_lookup_body)) { LookupSettings() },
@@ -204,6 +205,40 @@ fun SettingsScreen(isDefaultDialer: Boolean, onRequestDefault: () -> Unit, onBac
         SettingEntry(SettingsGroup.Calls, listOf(R.string.settings_replies_title, R.string.settings_replies_body)) { QuickReplySettings() },
         SettingEntry(SettingsGroup.Calls, listOf(R.string.key_decline_title, R.string.key_decline_body)) { KeySettings() },
         SettingEntry(SettingsGroup.Calls, listOf(R.string.tone_connect_title, R.string.tone_connect_body, R.string.tone_end_title, R.string.tone_end_body)) { ToneSettings() },
+        SettingEntry(SettingsGroup.Calls, listOf(R.string.link_calls_title, R.string.link_calls_body)) {
+            val app = LocalContext.current.container
+            var mode by remember { mutableStateOf(app.linkCallMode) }
+            Card {
+                Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                    Text(stringResource(R.string.link_calls_title), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text(stringResource(R.string.link_calls_body), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LinkCallMode.entries.forEach { choice ->
+                            FilterChip(
+                                selected = mode == choice,
+                                onClick = {
+                                    mode = choice
+                                    app.linkCallMode = choice
+                                },
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            when (choice) {
+                                                LinkCallMode.Off -> R.string.link_calls_off
+                                                LinkCallMode.Phone -> R.string.link_calls_phone
+                                                LinkCallMode.WhatsApp -> R.string.whatsapp
+                                                LinkCallMode.Meet -> R.string.meet
+                                            },
+                                        ),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        },
         SettingEntry(SettingsGroup.Calls, listOf(R.string.missed_silent_title, R.string.missed_silent_body)) {
             val app = LocalContext.current.container
             var silent by remember { mutableStateOf(app.missedSilent) }
@@ -215,7 +250,6 @@ fun SettingsScreen(isDefaultDialer: Boolean, onRequestDefault: () -> Unit, onBac
         SettingEntry(SettingsGroup.Bluetooth, listOf(R.string.devices_title, R.string.devices_body, R.string.keep_route_title, R.string.driving_title)) {
             LinkCard(Icons.Outlined.Bluetooth, R.string.devices_title, R.string.devices_body) { onOpen(Route.Devices) }
         },
-        SettingEntry(SettingsGroup.Calls, listOf(R.string.external_app_title, R.string.external_app_body, R.string.external_confirm_title)) { ExternalAppSettings() },
         SettingEntry(SettingsGroup.Calls, listOf(R.string.dnd_title, R.string.dnd_body)) { DndSettings() },
         SettingEntry(SettingsGroup.Contacts, listOf(R.string.dup_title, R.string.dup_body)) {
             LinkCard(Icons.Outlined.JoinInner, R.string.dup_title, R.string.dup_body) { onOpen(Route.Duplicates) }
@@ -231,10 +265,12 @@ fun SettingsScreen(isDefaultDialer: Boolean, onRequestDefault: () -> Unit, onBac
             LinkCard(Icons.AutoMirrored.Outlined.Label, R.string.section_labels, R.string.labels_body) { onOpen(Route.Labels) }
         },
         SettingEntry(SettingsGroup.Calls, listOf(R.string.settings_default_held, R.string.tel_links_row, R.string.contact_links_row)) { DefaultAppSettings(isDefaultDialer, onRequestDefault) },
+        // Internet calls: which app takes them, then WhatsApp's own calls when WhatsApp is on the phone.
+        SettingEntry(SettingsGroup.Internet, listOf(R.string.external_app_title, R.string.external_app_body, R.string.external_confirm_title)) { ExternalAppSettings() },
         SettingEntry(
-            SettingsGroup.WhatsApp,
+            SettingsGroup.Internet,
             listOf(R.string.settings_whatsapp_title, R.string.settings_whatsapp_body, R.string.settings_whatsapp_pill_title, R.string.settings_whatsapp_pill_body),
-        ) { WhatsAppCallSettings() }.takeIf { whatsAppInstalled },
+        ) { WhatsAppCallSettings() }.takeIf { callAppInstalled },
         SettingEntry(SettingsGroup.Pill, listOf(R.string.settings_overlay_title, R.string.settings_overlay_body)) { OverlaySettings(overlayAllowed) },
         SettingEntry(
             SettingsGroup.Pill,
@@ -246,7 +282,7 @@ fun SettingsScreen(isDefaultDialer: Boolean, onRequestDefault: () -> Unit, onBac
         SettingEntry(SettingsGroup.Looks, listOf(R.string.settings_theme_title, R.string.theme_system, R.string.theme_light, R.string.theme_dark)) { ThemeSettings() },
         SettingEntry(SettingsGroup.Looks, listOf(R.string.settings_language_title)) { LanguageSettings() },
         SettingEntry(SettingsGroup.Looks, listOf(R.string.icon_title, R.string.icon_body)) { LauncherIconSettings() },
-        SettingEntry(SettingsGroup.Looks, listOf(R.string.start_tab_title, R.string.start_tab_body, R.string.top_on_return_title, R.string.top_on_return_body)) { StartTabSettings() },
+        SettingEntry(SettingsGroup.Looks, listOf(R.string.start_tab_title, R.string.start_tab_body, R.string.top_on_return_title, R.string.top_on_return_body, R.string.fresh_title, R.string.fresh_body)) { StartTabSettings() },
         SettingEntry(SettingsGroup.Looks, listOf(R.string.settings_animations_title, R.string.settings_animations_body)) { AnimationSettings() },
         SettingEntry(SettingsGroup.Looks, listOf(R.string.settings_swipe_title, R.string.settings_swipe_body, R.string.settings_swipe_message)) { SwipeSettings() },
         SettingEntry(SettingsGroup.Looks, listOf(R.string.settings_quick_menu_title, R.string.settings_quick_menu_body)) { QuickMenuSettings() },
@@ -543,7 +579,10 @@ private fun ExternalAppSettings() {
 private fun StartTabSettings() {
     val app = LocalContext.current.container
     var start by remember { mutableStateOf(app.startTab) }
+    var last by remember { mutableStateOf(app.startOnLastTab) }
     var top by remember { mutableStateOf(app.topOnReturn) }
+    var fresh by remember { mutableStateOf(app.freshAfterBreak) }
+    var freshSeconds by remember { mutableStateOf(app.freshAfterSeconds) }
     Card {
         Column(Modifier.fillMaxWidth().padding(10.dp)) {
             Text(stringResource(R.string.start_tab_title), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
@@ -552,14 +591,24 @@ private fun StartTabSettings() {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Tab.entries.forEach { tab ->
                     FilterChip(
-                        selected = start == tab,
+                        selected = !last && start == tab,
                         onClick = {
                             start = tab
+                            last = false
                             app.startTab = tab
                         },
                         label = { Text(stringResource(tab.label)) },
                     )
                 }
+                // The tab it was left on; Settings is a page, not a tab, so it never counts.
+                FilterChip(
+                    selected = last,
+                    onClick = {
+                        last = true
+                        app.startOnLastTab = true
+                    },
+                    label = { Text(stringResource(R.string.start_tab_last)) },
+                )
             }
         }
     }
@@ -568,7 +617,46 @@ private fun StartTabSettings() {
         top = it
         app.topOnReturn = it
     }
+    Spacer(Modifier.height(6.dp))
+    Card {
+        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.fresh_title), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Text(stringResource(R.string.fresh_body), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(6.dp))
+                Switch(checked = fresh, onCheckedChange = {
+                    fresh = it
+                    app.freshAfterBreak = it
+                })
+            }
+            if (fresh) {
+                Spacer(Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FRESH_AFTER.forEach { seconds ->
+                        FilterChip(
+                            selected = freshSeconds == seconds,
+                            onClick = {
+                                freshSeconds = seconds
+                                app.freshAfterSeconds = seconds
+                            },
+                            label = {
+                                Text(
+                                    if (seconds < 60) stringResource(R.string.fresh_seconds, seconds)
+                                    else stringResource(R.string.fresh_minutes, seconds / 60),
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
+
+/** The breaks after which the app may start over. */
+private val FRESH_AFTER = listOf(10, 20, 30, 60, 300)
 
 /** Who may still call through Do Not Disturb: 0 nobody, 1 starred, 2 contacts, 3 anyone; and repeat callers. */
 private data class CallsThrough(val who: Int, val repeatCallers: Boolean)

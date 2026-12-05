@@ -49,7 +49,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Videocam
-import androidx.compose.foundation.layout.offset
 import com.bettercallsoul.WhatsAppCallListener
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bettercallsoul.calllog.CallType
@@ -275,18 +274,26 @@ fun KeypadScreen(
                 // The box names the contact the number belongs to, when there is one.
                 val tail = digits.filter(Char::isDigit).takeLast(10)
                 val who = hits.firstOrNull { it.number.filter(Char::isDigit).endsWith(tail) }?.name ?: digits
-                SmallCall(
-                    icon = Icons.Filled.Videocam,
-                    label = stringResource(R.string.video_call),
-                    color = externalColor(context.container.externalVideoApp),
-                    modifier = Modifier.offset(x = (-88).dp),
-                ) { ExternalCalls.choose(context, digits, internet, who, video = true) }
-                SmallCall(
-                    icon = Icons.Filled.Call,
-                    label = stringResource(R.string.voice_call_internet),
-                    color = externalColor(context.container.externalVoiceApp),
-                    modifier = Modifier.offset(x = 88.dp),
-                ) { ExternalCalls.choose(context, digits, internet, who, video = false) }
+                // Laid out as the keys are, so the two stand under the outer columns (* and #).
+                Row(Modifier.fillMaxWidth().padding(horizontal = 27.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        SmallCall(
+                            icon = Icons.Filled.Videocam,
+                            label = stringResource(R.string.video_call),
+                            color = externalColor(context.container.externalVideoApp),
+                            modifier = Modifier,
+                        ) { ExternalCalls.choose(context, digits, internet, who, video = true) }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        SmallCall(
+                            icon = Icons.Filled.Call,
+                            label = stringResource(R.string.voice_call_internet),
+                            color = externalColor(context.container.externalVoiceApp),
+                            modifier = Modifier,
+                        ) { ExternalCalls.choose(context, digits, internet, who, video = false) }
+                    }
+                }
             }
         }
     }

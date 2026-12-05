@@ -142,6 +142,7 @@ private fun DrivingCard(devices: BluetoothDevices) {
     val on = remember(changes) { devices.drivingEnabled }
     val action = remember(changes) { devices.drivingChoice }
     val delay = remember(changes) { devices.drivingDelaySeconds }
+    val spareFavourites = remember(changes) { devices.drivingSparesFavourites }
     var message by remember { mutableStateOf(devices.drivingMessage) }
     Card {
         Column(Modifier.fillMaxWidth().padding(10.dp)) {
@@ -169,9 +170,20 @@ private fun DrivingCard(devices: BluetoothDevices) {
                     FilterChip(
                         selected = seconds == delay,
                         onClick = { devices.setDrivingDelay(seconds) },
-                        label = { Text(stringResource(R.string.driving_after, seconds)) },
+                        label = {
+                            Text(if (seconds == 0) stringResource(R.string.driving_now) else stringResource(R.string.driving_after, seconds))
+                        },
                     )
                 }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.driving_except_favourites),
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = spareFavourites, onCheckedChange = devices::setDrivingSparesFavourites)
             }
             if (action == DrivingAction.DeclineWithMessage) {
                 OutlinedTextField(
@@ -266,12 +278,13 @@ private fun DeviceDialog(
     )
 }
 
-private val DELAYS = listOf(3, 5, 10)
+private val DELAYS = listOf(0, 3, 5, 10)
 
 private fun drivingLabel(action: DrivingAction): Int = when (action) {
     DrivingAction.Nothing -> R.string.driving_title
     DrivingAction.Answer -> R.string.driving_answer
     DrivingAction.DeclineWithMessage -> R.string.driving_decline
+    DrivingAction.Silent -> R.string.driving_silent
 }
 
 private fun kindLabel(kind: DeviceKind): Int = when (kind) {

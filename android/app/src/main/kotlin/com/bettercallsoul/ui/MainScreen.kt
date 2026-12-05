@@ -189,8 +189,9 @@ fun MainScreen(
     onCloseSuggestion: (Suggestion) -> Unit = {},
 ) {
     val context = LocalContext.current
-    // The tab chosen in Settings when the app starts; after that, the one last shown.
-    var tab by rememberSaveable { mutableStateOf(context.container.startTab) }
+    // The tab chosen in Settings, or the one left last time, when the app starts; after that, the one last shown.
+    var tab by rememberSaveable { mutableStateOf(context.container.openingTab()) }
+    LaunchedEffect(tab) { context.container.lastTab = tab }
     var digits by rememberSaveable { mutableStateOf("") }
     // Search opens with the keyboard up and an empty field when its tab is chosen, not on the way
     // back from a result, which keeps the query. Its back arrow returns to the tab it came from.
@@ -212,12 +213,31 @@ fun MainScreen(
     var toTop by remember { mutableStateOf(emptyMap<Tab, Int>()) }
     // Closed on Home it stays away only until the app is opened again.
     var defaultBannerClosed by remember { mutableStateOf(false) }
-    // Back in front after being left, the list in view goes to its top, if the user wants that.
+    // Back in front after being left, the list in view goes to its top, if the user wants that. After a
+    // long enough break, if the user wants that, the app starts over as if just opened: the opening tab,
+    // no page over it, every list at its top, the keypad and the search empty.
     var leftOnce by remember { mutableStateOf(false) }
+    var leftAt by remember { mutableStateOf(0L) }
     LifecycleStartEffect(Unit) {
         defaultBannerClosed = false
-        if (leftOnce && context.container.topOnReturn && stack.isEmpty()) toTop = toTop + (tab to (toTop[tab] ?: 0) + 1)
-        onStopOrDispose { leftOnce = true }
+        val app = context.container
+        val away = android.os.SystemClock.elapsedRealtime() - leftAt
+        when {
+            !leftOnce -> Unit
+            app.freshAfterBreak && away >= app.freshAfterSeconds * 1000L -> {
+                tab = app.openingTab()
+                stack.clear()
+                digits = ""
+                searchQuery = ""
+                searchFocus = false
+                toTop = Tab.entries.associateWith { (toTop[it] ?: 0) + 1 }
+            }
+            app.topOnReturn && stack.isEmpty() -> toTop = toTop + (tab to (toTop[tab] ?: 0) + 1)
+        }
+        onStopOrDispose {
+            leftOnce = true
+            leftAt = android.os.SystemClock.elapsedRealtime()
+        }
     }
 
     LaunchedEffect(missedRequest) {

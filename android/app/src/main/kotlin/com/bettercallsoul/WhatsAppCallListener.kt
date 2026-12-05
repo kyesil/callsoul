@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 /**
  * Notices WhatsApp's and Google Meet's call notifications, for the recents. Android hands every app's
  * notifications to a listener; all but theirs are dropped on arrival, and nothing read here leaves the
- * phone. The pill and the muting are WhatsApp's only. Works only with Settings' switch on and the
+ * phone. The pill goes with both apps' calls, the muting with WhatsApp's only. Works only with Settings' switch on and the
  * notification access Android asks the user for.
  */
 class WhatsAppCallListener : NotificationListenerService() {
@@ -84,17 +84,18 @@ class WhatsAppCallListener : NotificationListenerService() {
         // Settings then tells the user how to let the app run in the background.
         if (late > LATE_MILLIS) container.noteWhatsAppLate()
         trackers.getValue(app).onNotice(notice, sbn.postTime)?.let(::store)
-        if (app != CallApp.WhatsApp) return
         // Someone muted on their page rings without sound; any later stage of the call gives it back.
-        if (notice.phase == CallPhase.Ringing && late < LATE_MILLIS &&
-            container.muted.isMuted(notice.number.ifEmpty { null }, notice.name)
-        ) {
-            quieter.quiet(sbn.key)
-        } else if (notice.phase != CallPhase.Ringing) {
-            quieter.stopped(null)
+        if (app == CallApp.WhatsApp) {
+            if (notice.phase == CallPhase.Ringing && late < LATE_MILLIS &&
+                container.muted.isMuted(notice.number.ifEmpty { null }, notice.name)
+            ) {
+                quieter.quiet(sbn.key)
+            } else if (notice.phase != CallPhase.Ringing) {
+                quieter.stopped(null)
+            }
         }
         // A notification that arrives late may be of a call that is already over.
-        if (container.whatsAppPillEnabled && callStillShown()) {
+        if (container.whatsAppPillEnabled && callStillShown(app)) {
             // A video call has WhatsApp's own screen in front, and a voice call turned into one does
             // too: the pill would only sit on the picture.
             val video = notice.video || sbn.notification.extras.getBoolean(EXTRA_CALL_IS_VIDEO) || WhatsAppTelecomCalls.video.value
@@ -112,7 +113,7 @@ class WhatsAppCallListener : NotificationListenerService() {
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         // Also with the switch turned off in the middle of a call, when no notice comes out of it.
         val app = appOf(sbn.packageName)
-        if (app == CallApp.WhatsApp && sbn.packageName in watched() && !callStillShown(app)) pill.hide()
+        if (sbn.packageName in watched() && CallApp.entries.none(::callStillShown)) pill.hide()
         if (app == CallApp.WhatsApp && sbn.packageName in watched()) quieter.stopped(sbn.key)
         val notice = notice(sbn) ?: return
         if (notice.phase == CallPhase.Missed) return
@@ -196,7 +197,12 @@ class WhatsAppCallListener : NotificationListenerService() {
         fun hasAccess(context: Context): Boolean =
             context.packageName in NotificationManagerCompat.getEnabledListenerPackages(context)
 
-        /** Whether WhatsApp or WhatsApp Business is on the phone, so there is something to listen to. */
+        /** Whether WhatsApp, WhatsApp Business or Meet is on the phone, so there is something to listen to. */
+        fun callAppInstalled(context: Context): Boolean = (WHATSAPP_PACKAGES + CallApp.Meet.packages).any { app ->
+            runCatching { context.packageManager.getPackageInfo(app, 0) }.isSuccess
+        }
+
+        /** Whether WhatsApp or WhatsApp Business is on the phone. */
         fun whatsAppInstalled(context: Context): Boolean = (watched() - CallApp.Meet.packages).any { app ->
             runCatching { context.packageManager.getPackageInfo(app, 0) }.isSuccess
         }

@@ -207,8 +207,8 @@ class MainActivity : ComponentActivity() {
         when (intent.action) {
             Intent.ACTION_VIEW, ContactsContract.QuickContact.ACTION_QUICK_CONTACT, ACTION_QUICK_CONTACT_OLD ->
                 if (intent.data?.scheme == ContentResolver.SCHEME_CONTENT) openContact(intent.data!!)
-                else dialRequest = intent.data?.schemeSpecificPart
-            Intent.ACTION_DIAL -> dialRequest = intent.data?.schemeSpecificPart
+                else linkCall(intent)
+            Intent.ACTION_DIAL -> linkCall(intent)
             FavoriteShortcuts.ACTION_CALL -> callFavorite(intent)
             // Opened again from the recent apps, the shortcut's intent comes back: that isn't a new contact.
             FavoriteShortcuts.ACTION_ADD_CONTACT ->
@@ -300,7 +300,40 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Opened again from the recent apps, the shortcut's intent comes back: that must not call. */
+    /**
+     * A number that came by a link or another app's dial: called at once the way Settings says (phone,
+     * WhatsApp or Meet), else put on the keypad, as it also is when that app isn't here. Opened again
+     * from the recent apps it only goes back to the keypad, and an empty number (the call screen's
+     * "add call") just opens it.
+     */
+    private fun linkCall(intent: Intent) {
+        val number = intent.data?.schemeSpecificPart
+        val again = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        val mode = if (number.isNullOrBlank() || again) LinkCallMode.Off else container.linkCallMode
+        DebugLog.i("Links", "link call: $mode")
+        when (mode) {
+            LinkCallMode.Off -> dialRequest = number
+            LinkCallMode.Phone -> CallManager.place(this, number!!)
+            LinkCallMode.Meet ->
+                if (ExternalCalls.meetInstalled(this)) ExternalCalls.meet(this, number!!, video = false, who = number)
+                else dialRequest = number
+            LinkCallMode.WhatsApp ->
+                if (!WhatsAppCallListener.whatsAppInstalled(this)) dialRequest = number
+                else lifecycleScope.launch {
+                    // WhatsApp's own call row on the contact, when it has put one there; else its chat,
+                    // where the call button is.
+                    val voice = runCatching { container.contacts.whatsAppActions(number!!) }.getOrNull()
+                        ?.firstOrNull { it.kind == com.bettercallsoul.calllog.WhatsAppKind.Voice }
+                    when {
+                        voice != null -> ExternalCalls.whatsApp(this@MainActivity, voice, number!!)
+                        com.bettercallsoul.ui.openWhatsAppChat(this@MainActivity, number!!) ->
+                            android.widget.Toast.makeText(this@MainActivity, R.string.whatsapp_chat_call, android.widget.Toast.LENGTH_LONG).show()
+                        else -> dialRequest = number
+                    }
+                }
+        }
+    }
+
     private fun callFavorite(intent: Intent) {
         if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val contact = intent.getLongExtra(FavoriteShortcuts.EXTRA_CONTACT, -1)

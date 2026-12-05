@@ -1,5 +1,5 @@
-• Meet calls: a Meet row on the profile; Meet calls show yellow in the recents, WhatsApp green.
-• The internet call button lets you pick WhatsApp or Meet; set a default app for voice and video in Settings.
-• On the keypad, numbers with WhatsApp get small video and voice buttons; call on an empty keypad brings back the last number.
-• WhatsApp calls that didn't start on some phones now do.
-• Faster recents and search with thousands of calls; settings for the opening tab and back to the top.
+• An Internet calls section in Settings: WhatsApp and Meet together; recents and the call pill cover Meet too.
+• Number links wait on the keypad or call at once by phone, WhatsApp or Meet.
+• "Where I left off" as opening tab; optionally start fresh after a break.
+• Driving: ring silently, "Now" and "Except favourites".
+• Meet calls send the number with its country code.

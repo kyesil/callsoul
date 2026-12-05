@@ -20,8 +20,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
- * The floating pill during a WhatsApp call, the one the phone's calls have. WhatsApp's notification
- * gives it the way back to the call and the hang-up button. Where WhatsApp reports the call to Telecom
+ * The floating pill during a WhatsApp or Meet call, the one the phone's calls have. The app's notification
+ * gives it the way back to the call and the hang-up button. Where the app reports the call to Telecom
  * the speaker goes through Telecom; elsewhere the pill picks the phone's communication device itself,
  * which Android lets the call follow, and lets go of it when the call ends. A phone call takes the place
  * over: it has a pill of its own.

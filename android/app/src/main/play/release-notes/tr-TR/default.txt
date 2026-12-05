@@ -1,5 +1,5 @@
-• Meet ile arama: profilde Meet satırı; Meet aramaları son aramalarda sarı, WhatsApp yeşil.
-• İnternet araması butonunda WhatsApp ya da Meet seçimi; ayarlarda sesli ve görüntülü için varsayılan uygulama.
-• Tuş takımında WhatsApp'lı numarada küçük görüntülü ve sesli arama butonları; boşken aramaya basınca son numara gelir.
-• WhatsApp araması bazı telefonlarda açılmıyordu, düzeldi.
-• Binlerce kayıtta son aramalar ve arama hızlandı; açılış sekmesi ve dönünce başa kaydır ayarları.
+• Ayarlar'da İnternet araması bölümü: WhatsApp ve Meet ayarları bir arada; son aramalar ve arama hapı Meet'i de kapsıyor.
+• Bağlantıdan gelen numara: tuş takımında bekler ya da hemen telefon, WhatsApp veya Meet ile aranır.
+• Açılış sekmesinde "Kaldığım sekme"; istersen bir aradan sonra uygulama baştan açılır.
+• Sürüşte sessiz çal, "Hemen" ve "Favoriler hariç" seçenekleri.
+• Meet aramaları numarayı ülke koduyla gönderiyor.
