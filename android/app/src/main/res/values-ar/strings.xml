@@ -221,10 +221,8 @@
     <string name="about_developer">المطوّر</string>
     <string name="about_source">الشيفرة المصدرية</string>
     <string name="about_license">الترخيص</string>
-    <string name="about_feedback">لم تجد ميزة تحتاجها؟ اكتب مراجعة على Google Play أو افتح طلبًا على GitHub.</string>
     <string name="about_review">كتابة مراجعة</string>
     <string name="about_issue">فتح طلب</string>
-    <string name="about_open_source">برنامج حر ومفتوح المصدر: يمكن لأي شخص قراءة الشيفرة وتعديلها ومشاركتها بموجب ترخيص GPL-3.0.</string>
     <string name="about_support">ادعمنا</string>
     <string name="about_support_body">التطبيق مجاني وبلا إعلانات. إذا أعجبك يمكنك دعم تطويره.</string>
     <string name="settings_default_held">تطبيق الهاتف الافتراضي</string>

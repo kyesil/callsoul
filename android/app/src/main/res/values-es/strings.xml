@@ -209,10 +209,8 @@
     <string name="about_developer">Desarrollador</string>
     <string name="about_source">Código fuente</string>
     <string name="about_license">Licencia</string>
-    <string name="about_feedback">¿No encuentras una función que necesitas? Escribe una reseña en Google Play o abre una incidencia en GitHub.</string>
     <string name="about_review">Escribir una reseña</string>
     <string name="about_issue">Abrir una incidencia</string>
-    <string name="about_open_source">Libre y de código abierto: cualquiera puede leer, cambiar y compartir el código bajo la GPL-3.0.</string>
     <string name="about_support">Apoyar</string>
     <string name="about_support_body">La app es gratis y sin anuncios. Si te gusta, puedes apoyar su desarrollo.</string>
     <string name="settings_default_held">App de teléfono predeterminada</string>

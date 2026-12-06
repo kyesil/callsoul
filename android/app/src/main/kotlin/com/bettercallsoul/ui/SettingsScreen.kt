@@ -289,7 +289,7 @@ fun SettingsScreen(isDefaultDialer: Boolean, onRequestDefault: () -> Unit, onBac
         SettingEntry(SettingsGroup.Storage, listOf(R.string.settings_history_title, R.string.settings_history_body)) { HistorySettings() },
         SettingEntry(SettingsGroup.Storage, listOf(R.string.settings_backup_title, R.string.settings_backup_body)) { BackupSettings() },
         SettingEntry(SettingsGroup.About, listOf(R.string.settings_log_title, R.string.settings_log_body)) { DebugLogSettings(isDefaultDialer) },
-        SettingEntry(SettingsGroup.About, listOf(R.string.about_title, R.string.about_developer, R.string.about_source, R.string.about_license, R.string.about_open_source, R.string.about_support)) { About() },
+        SettingEntry(SettingsGroup.About, listOf(R.string.about_title, R.string.about_developer, R.string.about_source, R.string.about_license, R.string.about_support)) { About() },
     )
 
     // Each page starts at its top.
@@ -1427,15 +1427,12 @@ private fun About() {
             LinkRow(stringResource(R.string.about_developer), "yesil.dev", "https://yesil.dev")
             LinkRow(stringResource(R.string.about_source), "github.com/kyesil/callsoul", SOURCE_URL)
             LinkRow(stringResource(R.string.about_license), "GPL-3.0", "$SOURCE_URL/blob/main/LICENSE")
-            Text(stringResource(R.string.about_open_source), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(R.string.about_support_body), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, DONATE_URL.toUri())) }) {
                 Icon(Icons.Outlined.FavoriteBorder, contentDescription = null, tint = EndRed, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.about_support))
             }
-            // A missing feature: a review on Play, or an issue on GitHub.
-            Text(stringResource(R.string.about_feedback), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LinkRow("Google Play", stringResource(R.string.about_review), PLAY_URL)
             LinkRow("GitHub", stringResource(R.string.about_issue), "$SOURCE_URL/issues/new")
             Text(stringResource(R.string.about_coauthor, "Claude Opus 5.5"), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)

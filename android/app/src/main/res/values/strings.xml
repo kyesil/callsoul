@@ -210,10 +210,8 @@
     <string name="about_developer">Developer</string>
     <string name="about_source">Source code</string>
     <string name="about_license">License</string>
-    <string name="about_feedback">Can\'t find a feature you need? Write a review on Google Play or open an issue on GitHub.</string>
     <string name="about_review">Write a review</string>
     <string name="about_issue">Open an issue</string>
-    <string name="about_open_source">Free and open source: anyone can read, change and share the code under the GPL-3.0.</string>
     <string name="about_support">Support</string>
     <string name="about_support_body">The app is free and has no ads. If you like it, you can support its development.</string>
     <string name="settings_default_held">Default phone app</string>

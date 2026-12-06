@@ -209,10 +209,8 @@
     <string name="about_developer">Geliştirici</string>
     <string name="about_source">Kaynak kodu</string>
     <string name="about_license">Lisans</string>
-    <string name="about_feedback">Aradığın bir özelliği bulamadın mı? Google Play\'de yorum yazabilir ya da GitHub\'da istek açabilirsin.</string>
     <string name="about_review">Yorum yaz</string>
     <string name="about_issue">İstek aç</string>
-    <string name="about_open_source">Özgür ve açık kaynak: kodu herkes GPL-3.0 lisansıyla okuyabilir, değiştirebilir ve paylaşabilir.</string>
     <string name="about_support">Destek ol</string>
     <string name="about_support_body">Uygulama ücretsiz ve reklamsız. Beğendiysen geliştirilmesine destek olabilirsin.</string>
     <string name="settings_default_held">Varsayılan telefon uygulaması</string>

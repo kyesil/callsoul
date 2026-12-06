@@ -144,22 +144,22 @@ fun HomeScreen(
 
     BackHandler(enabled = picked.isNotEmpty()) { picked = emptySet() }
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+    // The bar stays at the top while the list scrolls under it, as on the other tabs.
+    Column(Modifier.fillMaxSize()) {
+    if (picked.isNotEmpty()) {
+        SelectionBar(
+            count = picked.size,
+            onClear = { picked = emptySet() },
+            onSelectAll = { picked = recents.rows.map { it.key }.toSet() },
+            onDelete = { confirmDelete = true },
+        )
+    } else ToolbarRow {
+        ToolbarIcon(Icons.AutoMirrored.Outlined.Label, stringResource(R.string.section_labels)) { onOpen(Route.Labels) }
+        ToolbarIcon(Icons.Outlined.BarChart, stringResource(R.string.stats_title)) { onOpen(Route.Stats) }
+        MainToolbarActions(onOpen)
+    }
     RefreshCalls {
     LazyColumn(Modifier.fillMaxSize(), state = list) {
-        item {
-            if (picked.isNotEmpty()) {
-                SelectionBar(
-                    count = picked.size,
-                    onClear = { picked = emptySet() },
-                    onSelectAll = { picked = recents.rows.map { it.key }.toSet() },
-                    onDelete = { confirmDelete = true },
-                )
-            } else ToolbarRow {
-                ToolbarIcon(Icons.AutoMirrored.Outlined.Label, stringResource(R.string.section_labels)) { onOpen(Route.Labels) }
-                ToolbarIcon(Icons.Outlined.BarChart, stringResource(R.string.stats_title)) { onOpen(Route.Stats) }
-                MainToolbarActions(onOpen)
-            }
-        }
         // Half the usual space above and below, so the people come up sooner.
         item { LargeTitle(stringResource(R.string.title_phone), null, height = HomeTitleHeight) }
         if (askDefault) {
@@ -214,6 +214,7 @@ fun HomeScreen(
         recentCalls(recents, onCall, onOpen, onTag = { tagging = it }, picked = picked, onPick = { row ->
             picked = if (row.key in picked) picked - row.key else picked + row.key
         })
+    }
     }
     }
     QuickMenuOverlay(menu, origin)

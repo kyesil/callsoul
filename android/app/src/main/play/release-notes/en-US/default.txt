@@ -1,5 +1,5 @@
+• On Home, the top bar now stays in place while you scroll.
 • A contact's new photo or name now shows on their WhatsApp and Meet calls right away.
 • WhatsApp callers who hide their number now show their username, and "WhatsApp Call" is no longer dialled as a number.
 • An Internet calls section in Settings: WhatsApp and Meet together; recents and the call pill cover Meet too.
 • Number links wait on the keypad or call at once by phone, WhatsApp or Meet.
-• "Where I left off" as opening tab; optionally start fresh after a break.

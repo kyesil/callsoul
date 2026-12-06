@@ -206,10 +206,8 @@
     <string name="about_developer">Developer</string>
     <string name="about_source">Kode sumber</string>
     <string name="about_license">Lisensi</string>
-    <string name="about_feedback">Tidak menemukan fitur yang Anda perlukan? Tulis ulasan di Google Play atau buka issue di GitHub.</string>
     <string name="about_review">Tulis ulasan</string>
     <string name="about_issue">Buka issue</string>
-    <string name="about_open_source">Gratis dan open source: siapa pun dapat membaca, mengubah, dan membagikan kodenya di bawah GPL-3.0.</string>
     <string name="about_support">Dukung</string>
     <string name="about_support_body">Aplikasi ini gratis dan tanpa iklan. Jika Anda suka, Anda bisa mendukung pengembangannya.</string>
     <string name="settings_default_held">Aplikasi telepon default</string>

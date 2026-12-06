@@ -215,10 +215,8 @@
     <string name="about_developer">Разработчик</string>
     <string name="about_source">Исходный код</string>
     <string name="about_license">Лицензия</string>
-    <string name="about_feedback">Не нашли нужную функцию? Напишите отзыв в Google Play или создайте запрос на GitHub.</string>
     <string name="about_review">Написать отзыв</string>
     <string name="about_issue">Создать запрос</string>
-    <string name="about_open_source">Свободное ПО с открытым кодом: любой может читать, изменять и распространять код по лицензии GPL-3.0.</string>
     <string name="about_support">Поддержать</string>
     <string name="about_support_body">Приложение бесплатное и без рекламы. Если оно вам нравится, можно поддержать разработку.</string>
     <string name="settings_default_held">Приложение для звонков по умолчанию</string>
