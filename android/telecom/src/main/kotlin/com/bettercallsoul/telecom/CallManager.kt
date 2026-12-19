@@ -2,6 +2,7 @@ package com.bettercallsoul.telecom
 
 import com.bettercallsoul.diag.DebugLog
 import com.bettercallsoul.island.PillRoute
+import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
 import android.annotation.SuppressLint
@@ -56,6 +57,8 @@ data class AudioUiState(
     val bluetoothName: String? = null,
     /** False until Telecom has said where the sound goes; [routeType] is only a guess before that. */
     val routeKnown: Boolean = false,
+    /** The sound comes from the car, so the phone has no reason to be at the ear. */
+    val inCar: Boolean = false,
 ) {
     val speakerOn: Boolean get() = routeType == AudioRouteType.Speaker
 
@@ -122,8 +125,14 @@ data class EndedCall(
     val durationSeconds: Long,
     val failure: CallFailure?,
     val failureText: String?,
+    val outgoing: Boolean = false,
+    /** The SIM it went through, for calling again the same way. */
+    val account: PhoneAccountHandle? = null,
 ) {
     val failed: Boolean get() = failure != null
+
+    /** A call from here that didn't go through: the screen offers to call again. */
+    val canRetry: Boolean get() = failed && outgoing && caller.number.isNotBlank()
 }
 
 /** The single source of truth for calls. The service feeds it, the screens read and command it. */
@@ -220,6 +229,7 @@ object CallManager {
 
     private val _ended = MutableStateFlow<EndedCall?>(null)
     val ended: StateFlow<EndedCall?> = _ended.asStateFlow()
+    private var endedCall: Call? = null
 
     fun init(
         directory: CallerDirectory,
@@ -246,10 +256,20 @@ object CallManager {
     }
 
     @SuppressLint("MissingPermission") // The app opens only once the phone permission is granted.
-    fun place(context: Context, number: String) {
+    fun place(context: Context, number: String, account: PhoneAccountHandle? = null) {
         val telecom = context.getSystemService(TelecomManager::class.java)
         DebugLog.i(TAG, "place ${DebugLog.mask(number)}")
-        telecom.placeCall(Uri.fromParts("tel", number, null), Bundle())
+        val extras = Bundle()
+        if (account != null) extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, account)
+        telecom.placeCall(Uri.fromParts("tel", number, null), extras)
+    }
+
+    /** Calls back through the app that wrote this row of the phone's log (Android 17). */
+    @SuppressLint("MissingPermission")
+    fun callBackLogged(context: Context, logId: Long) {
+        DebugLog.i(TAG, "call back through the log")
+        context.getSystemService(TelecomManager::class.java)
+            .placeCall(ContentUris.withAppendedId(android.provider.CallLog.Calls.CONTENT_URI, logId), Bundle())
     }
 
     internal fun attach(service: InCallService) {
@@ -271,6 +291,7 @@ object CallManager {
 
     internal fun onCallAdded(call: Call) {
         _ended.value = null
+        endedCall = null
         if (calls.isEmpty()) {
             userPicked = false
             corrections = 0
@@ -286,10 +307,18 @@ object CallManager {
         whileDriving(call)
         scope.launch {
             val local = directory.local(number)
-            callers[call] = local
+            learned(call, local)
+            learned(call, directory.remote(local))
+        }
+    }
+
+    /** A call that fails at once is over before its caller is looked up: the name then goes to the ended screen. */
+    private fun learned(call: Call, caller: CallerInfo) {
+        if (call in calls) {
+            callers[call] = caller
             publish()
-            callers[call] = directory.remote(local)
-            publish()
+        } else if (call === endedCall) {
+            _ended.update { it?.copy(caller = caller) }
         }
     }
 
@@ -301,7 +330,10 @@ object CallManager {
         connected -= call
         val caller = callers.remove(call)
         calls -= call
-        if (calls.isEmpty() && caller != null && !isConference(call)) _ended.value = endedOf(call, caller)
+        if (calls.isEmpty() && caller != null && !isConference(call)) {
+            endedCall = call
+            _ended.value = endedOf(call, caller)
+        }
         if (calls.isEmpty()) noteUse()
         publish()
     }
@@ -673,9 +705,20 @@ object CallManager {
             state.copy(
                 routeType = currentRoute?.type ?: state.routeType,
                 routeKnown = currentRoute != null,
+                inCar = soundInCar(),
                 bluetoothDevices = bluetooth.map { AudioDevice(it.id, it.name) },
                 bluetoothName = inUse?.name,
             )
+        }
+    }
+
+    /** On the car's own Bluetooth, or on the speaker with the phone in its car mode. At the ear it never is. */
+    private fun soundInCar(): Boolean {
+        val route = currentRoute ?: return false
+        return when (route.type) {
+            AudioRouteType.Bluetooth -> devices.isCar(route.name, route.address)
+            AudioRouteType.Speaker -> devices.driving()
+            else -> false
         }
     }
 
@@ -709,6 +752,8 @@ object CallManager {
             durationSeconds = if (connectedAt > 0) (System.currentTimeMillis() - connectedAt) / 1000 else 0,
             failure = CallFailure.of(cause?.code, cause?.reason),
             failureText = cause?.description?.toString()?.ifBlank { null },
+            outgoing = call.details.callDirection == Call.Details.DIRECTION_OUTGOING,
+            account = call.details.accountHandle,
         )
     }
 }

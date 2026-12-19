@@ -14,6 +14,7 @@
     <string name="yesterday">Hier</string>
     <string name="me">Moi</string>
     <string name="action_call">Appeler</string>
+    <string name="action_call_again">Rappeler</string>
     <string name="action_message">Message</string>
     <string name="action_add_contact">Ajouter un contact</string>
     <string name="action_add_to_contacts">Ajouter aux contacts</string>

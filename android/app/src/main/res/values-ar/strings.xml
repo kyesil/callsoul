@@ -14,6 +14,7 @@
     <string name="yesterday">أمس</string>
     <string name="me">أنا</string>
     <string name="action_call">اتصال</string>
+    <string name="action_call_again">اتصال مرة أخرى</string>
     <string name="action_message">رسالة</string>
     <string name="action_add_contact">إضافة جهة اتصال</string>
     <string name="action_add_to_contacts">إضافة إلى جهات الاتصال</string>

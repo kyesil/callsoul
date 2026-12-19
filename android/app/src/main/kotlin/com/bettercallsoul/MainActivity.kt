@@ -180,6 +180,11 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(event)
     }
 
+    override fun onStart() {
+        super.onStart()
+        WhatsAppCallListener.checkConnected(this)
+    }
+
     override fun onResume() {
         super.onResume()
         refresh()

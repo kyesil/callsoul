@@ -14,6 +14,7 @@
     <string name="yesterday">Вчера</string>
     <string name="me">Я</string>
     <string name="action_call">Позвонить</string>
+    <string name="action_call_again">Позвонить ещё раз</string>
     <string name="action_message">Сообщение</string>
     <string name="action_add_contact">Добавить контакт</string>
     <string name="action_add_to_contacts">Добавить в контакты</string>

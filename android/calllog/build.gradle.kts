@@ -19,6 +19,7 @@ kotlin {
 dependencies {
     api(libs.coroutines.android)
     api(project(":spam-core"))
+    implementation(project(":diag"))
     implementation(libs.androidx.core.ktx)
     api(libs.room.runtime)
     implementation(libs.room.ktx)

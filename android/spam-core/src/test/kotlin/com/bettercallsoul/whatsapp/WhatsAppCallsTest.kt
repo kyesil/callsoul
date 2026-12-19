@@ -280,3 +280,48 @@ class CallStyleNoticesTest {
         assertFalse(CallApp.of("com.example") != null)
     }
 }
+
+class LateNewsTest {
+    private val tracker = WhatsAppCallTracker()
+
+    @Test
+    fun anEndToldLateHasNoLength() {
+        tracker.onNotice(CallNotice("Ali", video = false, phase = CallPhase.Ringing), 1_000)
+        tracker.onNotice(CallNotice("Ali", video = false, phase = CallPhase.Ongoing), 5_000)
+        tracker.onRemoved(5_000_000, endKnown = false)
+        val call = assertNotNull(tracker.flush(5_010_000, 0))
+        assertEquals(0, call.seconds)
+        assertFalse(tracker.following)
+    }
+
+    @Test
+    fun aKnownEndKeepsItsLength() {
+        tracker.onNotice(CallNotice("Ali", video = false, phase = CallPhase.Ringing), 1_000)
+        tracker.onNotice(CallNotice("Ali", video = false, phase = CallPhase.Ongoing), 5_000)
+        tracker.onRemoved(65_000)
+        assertEquals(60, tracker.flush(70_000, 0)?.seconds)
+    }
+
+    @Test
+    fun aGapInTheTicksIsAFreeze() {
+        val watch = FreezeWatch()
+        watch.tick(100_000)
+        assertTrue(watch.isLive(104_000))
+        assertFalse(watch.isLive(400_000))
+        // The tick may run before the removal is heard of.
+        watch.tick(400_000)
+        assertFalse(watch.isLive(400_100))
+        watch.tick(405_000)
+        assertTrue(watch.isLive(405_100))
+        watch.rest()
+        assertTrue(watch.isLive(900_000))
+    }
+
+    @Test
+    fun aNoteIsOfTheRingItFollows() {
+        assertTrue(isSameMissed(date = 100_000, seconds = 30, noted = 131_000))
+        assertTrue(isSameMissed(date = 131_000, seconds = 0, noted = 131_000))
+        assertFalse(isSameMissed(date = 100_000, seconds = 30, noted = 400_000))
+        assertFalse(isSameMissed(date = 400_000, seconds = 0, noted = 131_000))
+    }
+}

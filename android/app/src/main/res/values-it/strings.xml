@@ -14,6 +14,7 @@
     <string name="yesterday">Ieri</string>
     <string name="me">Io</string>
     <string name="action_call">Chiama</string>
+    <string name="action_call_again">Richiama</string>
     <string name="action_message">Messaggio</string>
     <string name="action_add_contact">Aggiungi contatto</string>
     <string name="action_add_to_contacts">Aggiungi ai contatti</string>

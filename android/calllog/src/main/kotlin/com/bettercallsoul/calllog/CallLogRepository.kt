@@ -1,14 +1,19 @@
 package com.bettercallsoul.calllog
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.database.ContentObserver
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.CallLog.Calls
 import android.provider.ContactsContract
 import android.provider.ContactsContract.PhoneLookup
 import androidx.core.database.getStringOrNull
+import com.bettercallsoul.diag.DebugLog
+import com.bettercallsoul.spam.SearchText
+import com.bettercallsoul.whatsapp.CallApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.channels.BufferOverflow
@@ -16,6 +21,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.map
@@ -38,6 +44,8 @@ data class CallEntry(
     val ringSeconds: Long? = null,
     /** A call of Google Meet's, read like WhatsApp's: [whatsApp] then says only voice or video. */
     val meet: Boolean = false,
+    /** For an internet call the calling app also wrote into the phone's log: that row, to call back through. */
+    val logId: Long? = null,
 )
 
 /**
@@ -69,8 +77,10 @@ class CallLogRepository(context: Context) {
         private const val ONE_BY_ONE = 60
         private const val TAIL_DIGITS = 9
         private const val SEARCH_LIMIT = 500
-        private const val MAX_NAMED = 60
+        private const val MAX_NAMED = 200
         private const val MIN_TAIL = 6
+        private const val ANDROID_17 = 37
+        private const val APP_CALLS = 300
 
         /** Leaves out the log's rows of the internet call apps this app records on its own. */
         val NOT_INTERNET_APPS = listOf("com.google.android.apps.tachyon", "com.whatsapp", "com.whatsapp.w4b")
@@ -97,6 +107,54 @@ class CallLogRepository(context: Context) {
             .conflate()
             .map { query(null, emptyArray(), limit) }
             .flowOn(Dispatchers.IO)
+
+    /** Ticks at the start and when the log changes, where it can hold the calling apps' own rows. */
+    fun appCallChanges(): Flow<Unit> = if (holdsAppCalls) changes(Calls.CONTENT_URI) else flowOf(Unit)
+
+    private val holdsAppCalls = Build.VERSION.SDK_INT >= ANDROID_17
+
+    /**
+     * WhatsApp's and Meet's calls as those apps wrote them into the phone's log: from Android 17 on they
+     * may, and Android leaves such rows out unless asked for them. Empty while they don't take part.
+     */
+    suspend fun appCalls(): List<CallEntry> = withContext(Dispatchers.IO) {
+        if (!holdsAppCalls) return@withContext emptyList()
+        val uri = withAppCalls().buildUpon().appendQueryParameter(Calls.LIMIT_PARAM_KEY, APP_CALLS.toString()).build()
+        val projection = arrayOf(
+            Calls._ID, Calls.NUMBER, Calls.CACHED_NAME, Calls.TYPE, Calls.DATE, Calls.DURATION, Calls.FEATURES,
+            Calls.PHONE_ACCOUNT_COMPONENT_NAME, Calls.PREFERRED_DISPLAY_NAME,
+        )
+        runCatching {
+            resolver.query(uri, projection, "${Calls.UUID} IS NOT NULL", null, "${Calls.DATE} DESC")?.use {
+                buildList {
+                    while (it.moveToNext()) {
+                        val app = CallApp.of(it.getStringOrNull(7)?.substringBefore('/')) ?: continue
+                        val number = it.getStringOrNull(1).orEmpty().takeIf(::looksLikeNumber).orEmpty()
+                        add(
+                            CallEntry(
+                                id = it.getLong(0),
+                                number = number,
+                                name = (it.getStringOrNull(8)?.ifBlank { null } ?: it.getStringOrNull(2)?.ifBlank { null })
+                                    ?.takeUnless { name -> number.isNotEmpty() && looksLikeNumber(name) },
+                                photoUri = null,
+                                type = callType(it.getInt(3)),
+                                date = it.getLong(4),
+                                durationSeconds = it.getLong(5),
+                                whatsApp = if (it.getInt(6) and Calls.FEATURES_VIDEO != 0) WhatsAppKind.Video else WhatsAppKind.Voice,
+                                meet = app == CallApp.Meet,
+                                logId = it.getLong(0),
+                            ),
+                        )
+                    }
+                }
+            }
+        }.onFailure { DebugLog.w("CallLog", "app calls: ${it.javaClass.simpleName}") }.getOrNull().orEmpty()
+    }
+
+    @SuppressLint("NewApi") // Only asked where [holdsAppCalls].
+    private fun withAppCalls(): Uri = Calls.CONTENT_URI_WITH_VOIP_CALLS.buildUpon()
+        .apply { if (Calls.CONTENT_URI_WITH_VOIP_CALLS.getQueryParameter(Calls.INCLUDE_VOIP_CALLS_PARAM_KEY) == null) appendQueryParameter(Calls.INCLUDE_VOIP_CALLS_PARAM_KEY, "true") }
+        .build()
 
     suspend fun historyFor(number: String, limit: Int = 50): List<CallEntry> =
         withContext(Dispatchers.IO) {
@@ -180,27 +238,29 @@ class CallLogRepository(context: Context) {
     }
 
     /**
-     * The calls with [text] in them: digits anywhere in the number, a contact whose name matches, or one
-     * of [numbers] (those whose label matches). Asked of the log itself, so the whole history is searched,
-     * not only what the recents have read.
+     * The calls with [text] in them: digits anywhere in the number, or a contact or one of [labels] (by
+     * number) that has every word of it, in any order. Asked of the log itself, so the whole history is
+     * searched, not only what the recents have read.
      */
-    suspend fun search(text: String, numbers: Collection<String>, limit: Int = SEARCH_LIMIT): List<CallEntry> =
+    suspend fun search(text: String, labels: Map<String, String>, limit: Int = SEARCH_LIMIT): List<CallEntry> =
         withContext(Dispatchers.IO) {
-            val digits = text.filter(Char::isDigit)
-            val tails = numbers.mapTo(LinkedHashSet(), ::tailOf)
-            if (text.any(Char::isLetter)) {
-                runCatching {
-                    val filter = Uri.withAppendedPath(ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI, Uri.encode(text))
-                    resolver.query(filter, arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, null)?.use {
-                        while (it.moveToNext() && tails.size < MAX_NAMED) it.getStringOrNull(0)?.let { n -> tails += tailOf(n) }
-                    }
-                }
-            }
+            val tails = LinkedHashSet<String>()
+            labels.forEach { (number, label) -> if (SearchText.matches(listOf(label, number), text)) tails += tailOf(number) }
             val parts = ArrayList<String>()
             val args = ArrayList<String>()
-            if (digits.length >= 2) {
-                parts += "${Calls.NUMBER} LIKE ?"
-                args += "%$digits%"
+            if (SearchText.isNumber(text)) {
+                SearchText.digitForms(text).filter { it.length >= 2 }.forEach {
+                    parts += "${Calls.NUMBER} LIKE ?"
+                    args += "%$it%"
+                }
+            }
+            if (text.any(Char::isLetterOrDigit)) {
+                val tagged = labels.entries.associate { (number, label) -> tailOf(number) to label }
+                // The best matches first, should there be more than the log can be asked for at once.
+                tails += savedNumbers().mapNotNull { (tail, person) ->
+                    val fields = listOfNotNull(person.name, tagged[tail], tail)
+                    if (SearchText.matches(fields, text)) tail to (SearchText.match(person.name, text)?.ordinal ?: Int.MAX_VALUE) else null
+                }.sortedBy { it.second }.map { it.first }
             }
             tails.filter { it.length >= MIN_TAIL }.take(MAX_NAMED).forEach {
                 parts += "${Calls.NUMBER} LIKE ?"
@@ -211,8 +271,9 @@ class CallLogRepository(context: Context) {
 
     /** Removes the calls from the phone's call log; the app is the default phone app, so it may. */
     suspend fun delete(ids: Collection<Long>): Unit = withContext(Dispatchers.IO) {
+        val uri = if (holdsAppCalls) withAppCalls() else Calls.CONTENT_URI
         ids.chunked(500).forEach { chunk ->
-            resolver.delete(Calls.CONTENT_URI, "${Calls._ID} IN (${chunk.joinToString()})", null)
+            resolver.delete(uri, "${Calls._ID} IN (${chunk.joinToString()})", null)
         }
     }
 

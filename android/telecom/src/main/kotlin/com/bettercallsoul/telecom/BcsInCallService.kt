@@ -24,6 +24,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -78,6 +79,19 @@ class BcsInCallService : InCallService() {
                 old?.phase == new?.phase && old?.caller == new?.caller && old?.connectedAt == new?.connectedAt
             }.collect(::updateNotification)
         }
+        // Samsung shows the pop-up over the call screen the full-screen intent just opened, and an
+        // update leaves a shown pop-up in place: once the screen is up, the loud notification goes and
+        // comes back quiet. Only that way round, so a screen turning off doesn't bring the pop-up back.
+        scope.launch {
+            CallManager.callScreenVisible.filter { it }.collect {
+                val state = CallManager.call.value
+                if (postedLoud && state?.phase == CallPhase.Incoming) {
+                    DebugLog.i(TAG, "call screen up, notification quiet")
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    updateNotification(state)
+                }
+            }
+        }
         scope.launch(systemWork) {
             CallManager.call.map { it?.phase == CallPhase.Incoming }.distinctUntilChanged().collect { ringing ->
                 if (ringing) flip.start() else flip.stop()
@@ -106,8 +120,9 @@ class BcsInCallService : InCallService() {
             // held to the face or put in a pocket doesn't take touches. And on Bluetooth: Telecom can name a
             // watch or a linked computer as the route while the sound still comes from the earpiece, and
             // the phone goes to the ear then. With real headphones the sensor sees nothing, so no harm.
+            // Not while the car has the sound: there a hand or a holder by the sensor would turn the map off.
             combine(CallManager.call, CallManager.audio) { call, audio ->
-                call != null && call.phase in EAR_PHASES && audio.routeKnown
+                call != null && call.phase in EAR_PHASES && audio.routeKnown && !audio.inCar
             }.distinctUntilChanged().collect(::holdProximity)
         }
     }
@@ -214,11 +229,18 @@ class BcsInCallService : InCallService() {
         return photo
     }
 
+    /** Whether the notification up now is the ringing one that pops up over everything. */
+    @Volatile
+    private var postedLoud = false
+
     private fun updateNotification(state: CallUiState?) {
         if (state == null) {
+            postedLoud = false
             stopForeground(STOP_FOREGROUND_REMOVE)
             return
         }
+        val quiet = CallManager.callScreenVisible.value || ringsInPill(state)
+        postedLoud = state.phase == CallPhase.Incoming && !quiet
         val notification = CallNotifications.build(
             context = this,
             smallIcon = R.drawable.ic_call_notification,
@@ -228,7 +250,7 @@ class BcsInCallService : InCallService() {
                 subtitle = listOfNotNull(state.caller.labels.joinToString(", ").ifEmpty { null }, state.caller.subtitle)
                     .joinToString(" · ").ifEmpty { null },
                 incoming = state.phase == CallPhase.Incoming,
-                quiet = CallManager.callScreenVisible.value || ringsInPill(state),
+                quiet = quiet,
                 connectedAt = state.connectedAt,
                 open = PendingIntent.getActivity(
                     this, 0, callScreenIntent(this), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

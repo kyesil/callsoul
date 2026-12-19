@@ -26,7 +26,6 @@ import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Handler
-import android.os.Looper
 import androidx.core.content.edit
 import androidx.compose.runtime.snapshotFlow
 import coil3.SingletonImageLoader
@@ -44,6 +43,7 @@ import com.bettercallsoul.calllog.ContactsRepository
 import com.bettercallsoul.calllog.LocalDatabase
 import com.bettercallsoul.calllog.withRingTimes
 import com.bettercallsoul.telecom.CallChannels
+import com.bettercallsoul.spam.SearchText
 import com.bettercallsoul.spam.SpamClient
 import com.bettercallsoul.spam.BlockRules
 import com.bettercallsoul.spam.CallingCodes
@@ -128,11 +128,12 @@ class AppContainer(context: Context) {
     suspend fun searchCalls(text: String): List<CallEntry> {
         val wanted = text.trim()
         if (wanted.isEmpty()) return emptyList()
-        val labelled = store.observeTags().first().filter { it.label.contains(wanted, ignoreCase = true) }.map { it.number }
-        val phone = callLog.search(wanted, labelled)
-        val digits = wanted.filter(Char::isDigit)
+        val labels = store.observeTags().first().associate { it.number to it.label }
+        val phone = callLog.search(wanted, labels)
+        // One digit is in nearly every number.
+        val inNumbers = !SearchText.isNumber(wanted) || wanted.count(Char::isDigit) >= 2
         val apps = if (!whatsAppCallsEnabled) emptyList() else whatsApp.observe().first().filter { call ->
-            call.name?.contains(wanted, ignoreCase = true) == true || (digits.length >= 2 && call.number.filter(Char::isDigit).contains(digits))
+            SearchText.matches(listOfNotNull(call.name, labels[CallerDirectory.keyOf(call.number)], call.number.takeIf { inNumbers }), wanted)
         }
         return (phone + apps).sortedByDescending { it.date }
     }
@@ -282,6 +283,16 @@ class AppContainer(context: Context) {
      */
     var whatsAppLate by mutableStateOf(System.currentTimeMillis() - prefs.getLong(KEY_WHATSAPP_LATE_AT, 0) < LATE_FOR_MILLIS)
         private set
+
+    /**
+     * Until when WhatsApp's and Meet's missed call notifications have been taken in. A later one still in
+     * the shade when the listener connects is of a call the app wasn't there for.
+     */
+    val missedSeenAt: Long get() = prefs.getLong(KEY_MISSED_SEEN_AT, 0)
+
+    fun noteMissedSeen(postedAt: Long) {
+        if (postedAt > missedSeenAt) prefs.edit { putLong(KEY_MISSED_SEEN_AT, postedAt) }
+    }
 
     fun noteWhatsAppLate() {
         val now = System.currentTimeMillis()
@@ -708,6 +719,7 @@ class AppContainer(context: Context) {
         const val KEY_WHATSAPP_CALLS = "whatsapp_calls"
         const val KEY_WHATSAPP_PILL = "whatsapp_pill"
         const val KEY_RING_IN_PILL = "ring_in_pill"
+        const val KEY_MISSED_SEEN_AT = "missed_seen_at"
         const val KEY_WHATSAPP_LATE_AT = "whatsapp_late_at"
         const val LATE_FOR_MILLIS = 3 * 24 * 60 * 60 * 1000L
         const val LATE_WRITE_MILLIS = 60 * 60 * 1000L
@@ -750,20 +762,13 @@ class BcsApp : Application() {
         MissedCallReceiver.createChannel(this)
         ReminderReceiver.createChannel(this)
         container.reminders.scheduleAll()
-        // Android connects the listener by itself on most phones, which takes a moment.
-        Handler(Looper.getMainLooper()).postDelayed({
-            if (container.whatsAppCallsEnabled) WhatsAppCallListener.reconnect(this)
-        }, LISTENER_WAIT_MILLIS)
+        WhatsAppCallListener.keepTrying(this)
     }
 
     // Android sets the phone's language as the default again on every change of language.
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         AppLook.matchFormats(this)
-    }
-
-    private companion object {
-        const val LISTENER_WAIT_MILLIS = 5_000L
     }
 }
 

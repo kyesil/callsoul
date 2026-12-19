@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
@@ -17,9 +19,12 @@ import com.bettercallsoul.whatsapp.CallApp
 import com.bettercallsoul.whatsapp.CallNotice
 import com.bettercallsoul.whatsapp.CallStyleNotices
 import com.bettercallsoul.whatsapp.CallPhase
+import com.bettercallsoul.whatsapp.CallOutcome
 import com.bettercallsoul.whatsapp.FinishedCall
+import com.bettercallsoul.whatsapp.FreezeWatch
 import com.bettercallsoul.whatsapp.WhatsAppCallTracker
 import com.bettercallsoul.whatsapp.WhatsAppNotices
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -36,6 +41,8 @@ class WhatsAppCallListener : NotificationListenerService() {
     private val trackers = CallApp.entries.associateWith { WhatsAppCallTracker(it) }
     private val pill by lazy { WhatsAppPill(this) }
     private val quieter by lazy { WhatsAppRingQuieter(this) }
+    private val freeze = FreezeWatch()
+    private var ticking: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -58,11 +65,65 @@ class WhatsAppCallListener : NotificationListenerService() {
         connected = true
         DebugLog.i(TAG, "listener connected")
         quieter.giveBack()
+        catchUp()
     }
 
     override fun onListenerDisconnected() {
         connected = false
         DebugLog.i(TAG, "listener disconnected")
+        if (container.whatsAppCallsEnabled) keepTrying(this)
+    }
+
+    /**
+     * Takes in what happened while the phone had the app stopped. Android doesn't hand over the
+     * notifications that came meanwhile, but the ones still in the shade can be read: a missed call is
+     * written down at the time its note was posted, and a call that rings now is followed from here on.
+     */
+    private fun catchUp() {
+        if (!container.whatsAppCallsEnabled) return
+        val seen = container.missedSeenAt
+        val shown = runCatching { activeNotifications }.getOrNull().orEmpty()
+            .mapNotNull { sbn -> notice(sbn)?.let { sbn to it } }
+            .sortedBy { (sbn, _) -> sbn.postTime }
+        val now = System.currentTimeMillis()
+        trackers.forEach { (app, tracker) ->
+            // Its end went unseen, so only that there was a call is known.
+            if (tracker.following && shown.none { (sbn, notice) -> appOf(sbn.packageName) == app && notice.phase != CallPhase.Missed }) {
+                tracker.onRemoved(now, endKnown = false)
+                tracker.flush(now, 0)?.let(::store)
+            }
+        }
+        shown.forEach { (sbn, notice) ->
+            val app = appOf(sbn.packageName)
+            when (notice.phase) {
+                CallPhase.Missed -> if (sbn.postTime > seen) {
+                    val call = trackers.getValue(app).onNotice(notice, sbn.postTime)
+                    DebugLog.i(TAG, "missed while away: $app, ${(now - sbn.postTime) / 1000}s ago, new=${call != null}")
+                    scope.launch {
+                        call?.let { container.whatsApp.saveMissed(it) }
+                        container.noteMissedSeen(sbn.postTime)
+                    }
+                }
+                CallPhase.Ringing, CallPhase.Dialing -> {
+                    trackers.getValue(app).onNotice(notice, sbn.postTime)?.let(::store)
+                    follow()
+                }
+                // Which side called can't be told any more.
+                CallPhase.Ongoing -> Unit
+            }
+        }
+    }
+
+    /** Ticks while a call is on, so that a stretch in which the phone had the app frozen shows as a gap. */
+    private fun follow() {
+        if (ticking?.isActive == true) return
+        ticking = scope.launch {
+            while (trackers.values.any { it.following }) {
+                freeze.tick(System.currentTimeMillis())
+                delay(FreezeWatch.TICK_MILLIS)
+            }
+            freeze.rest()
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -83,8 +144,22 @@ class WhatsAppCallListener : NotificationListenerService() {
         val late = System.currentTimeMillis() - sbn.postTime
         DebugLog.i(TAG, "notice $app ${notice.phase} video=${notice.video} category=${sbn.notification.category} late=${late}ms")
         // Settings then tells the user how to let the app run in the background.
-        if (late > LATE_MILLIS) container.noteWhatsAppLate()
-        trackers.getValue(app).onNotice(notice, sbn.postTime)?.let(::store)
+        if (late > LATE_MILLIS) {
+            container.noteWhatsAppLate()
+            freeze.late(System.currentTimeMillis())
+        }
+        val finished = trackers.getValue(app).onNotice(notice, sbn.postTime)
+        finished?.let(::store)
+        if (notice.phase == CallPhase.Missed) {
+            // Only once the call is kept, so one lost on the way is found again in the shade.
+            val kept = saving
+            scope.launch {
+                kept?.join()
+                container.noteMissedSeen(sbn.postTime)
+            }
+        } else {
+            follow()
+        }
         // Someone muted on their page rings without sound; any later stage of the call gives it back.
         if (app == CallApp.WhatsApp) {
             if (notice.phase == CallPhase.Ringing && late < LATE_MILLIS &&
@@ -121,7 +196,10 @@ class WhatsAppCallListener : NotificationListenerService() {
         // One stage of a call may give way to the next as a separate notification: the call goes on.
         if (callStillShown(app)) return
         val tracker = trackers.getValue(app)
-        tracker.onRemoved(System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val live = freeze.isLive(now)
+        if (!live) DebugLog.i(TAG, "end told late, length unknown")
+        tracker.onRemoved(now, endKnown = live)
         scope.launch {
             delay(GRACE_MILLIS + 100)
             tracker.flush(System.currentTimeMillis(), GRACE_MILLIS)?.let(::store)
@@ -170,8 +248,13 @@ class WhatsAppCallListener : NotificationListenerService() {
     private fun store(call: FinishedCall) {
         val known = WhatsAppTelecomCalls.covers(call.date, call.app)
         DebugLog.i(TAG, "call ${call.app} ${call.outcome} video=${call.video} seconds=${call.seconds} telecomHasIt=$known")
-        if (!known) scope.launch { container.whatsApp.save(call) }
+        if (known) return
+        // With no ring seen it goes by the note alone, which may be of a call kept before a restart.
+        val noteOnly = call.outcome == CallOutcome.Missed && call.seconds == 0L
+        saving = scope.launch { if (noteOnly) container.whatsApp.saveMissed(call) else container.whatsApp.save(call) }
     }
+
+    private var saving: Job? = null
 
     companion object {
         private const val TAG = "WhatsAppCalls"
@@ -218,13 +301,30 @@ class WhatsAppCallListener : NotificationListenerService() {
             runCatching { context.startActivity(list) }
         }
 
+        private val retries = Handler(Looper.getMainLooper())
+
+        /** Soon after the start, then further and further apart: some phones take minutes to let it. */
+        private val TRY_AFTER_MILLIS = longArrayOf(1_000, 6_000, 20_000, 60_000, 300_000)
+
+        /** Gets the listener connected again, for as long as it isn't. */
+        fun keepTrying(context: Context) {
+            val app = context.applicationContext
+            retries.removeCallbacksAndMessages(null)
+            TRY_AFTER_MILLIS.forEach { wait -> retries.postDelayed({ reconnect(app) }, wait) }
+        }
+
+        /** The app was opened: a listener lost since its start is asked for again. */
+        fun checkConnected(context: Context) {
+            if (!connected) keepTrying(context)
+        }
+
         /**
          * Some phones, Honor's among them, don't connect a listener again after the app was updated
          * or stopped, and the calls then go unseen with nothing to show for it. Turning the component
          * off and on makes Android look at it anew, now that the app is running.
          */
-        fun reconnect(context: Context) {
-            if (connected || !hasAccess(context)) return
+        private fun reconnect(context: Context) {
+            if (connected || !context.container.whatsAppCallsEnabled || !hasAccess(context)) return
             DebugLog.i(TAG, "listener not connected, asking again")
             val listener = ComponentName(context, WhatsAppCallListener::class.java)
             val packages = context.packageManager

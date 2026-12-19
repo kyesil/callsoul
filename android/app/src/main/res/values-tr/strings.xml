@@ -14,6 +14,7 @@
     <string name="yesterday">Dün</string>
     <string name="me">Ben</string>
     <string name="action_call">Ara</string>
+    <string name="action_call_again">Tekrar ara</string>
     <string name="action_message">Mesaj</string>
     <string name="action_add_contact">Kişi ekle</string>
     <string name="action_add_to_contacts">Rehbere ekle</string>

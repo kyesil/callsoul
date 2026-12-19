@@ -75,6 +75,7 @@ import com.bettercallsoul.calllog.CallType
 import com.bettercallsoul.container
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.derivedStateOf
+import com.bettercallsoul.spam.SearchText
 import com.bettercallsoul.telecom.CallerDirectory
 
 @Composable
@@ -234,14 +235,12 @@ fun rememberRecents(limit: Int? = null, query: String = "", kind: CallFilter = C
     val searched = found?.takeIf { it.first == text }?.second
     val source = if (text.isEmpty()) calls else searched.orEmpty()
     val days = remember(source, limit, text, kind, labels) {
-        // A search matches the name, the label given to a number, or digits anywhere in the number.
-        val digits = text.filter(Char::isDigit)
+        // A search matches the name, the label given to a number, or digits anywhere in the number, the
+        // words in any order. The calls stay by date, however well each one matches.
         val shown = source.filter { entry ->
             kind.matches(entry) && (
                 text.isEmpty() ||
-                    entry.name?.contains(text, ignoreCase = true) == true ||
-                    labels[CallerDirectory.keyOf(entry.number)]?.contains(text, ignoreCase = true) == true ||
-                    (digits.isNotEmpty() && entry.number.filter(Char::isDigit).contains(digits))
+                    SearchText.matches(listOfNotNull(entry.name, labels[CallerDirectory.keyOf(entry.number)], entry.number), text)
                 )
         }
         val rows = collapseRepeats(shown).let { if (limit == null) it else it.take(limit) }

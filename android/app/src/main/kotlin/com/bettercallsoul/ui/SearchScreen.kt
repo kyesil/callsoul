@@ -99,13 +99,21 @@ private class ContactResult(val contact: SearchableContact, val line: String?)
 
 private fun matchContacts(contacts: List<SearchableContact>, text: String): List<ContactResult> =
     contacts.mapNotNull { contact ->
-        val other = (contact.numbers + contact.details).firstOrNull { SearchText.find(it, text) != null }
+        val others = contact.numbers + contact.details
+        val byName = SearchText.match(contact.name, text)
         when {
-            SearchText.find(contact.name, text) != null -> ContactResult(contact, contact.numbers.firstOrNull())
-            other != null -> ContactResult(contact, other)
+            byName != null -> byName.ordinal to ContactResult(contact, contact.numbers.firstOrNull())
+            SearchText.matches(others + contact.name, text) -> {
+                // Below the names; among themselves in the same order.
+                val rank = others.mapNotNull { SearchText.match(it, text)?.ordinal }.minOrNull() ?: SearchText.Match.entries.size
+                val missing = SearchText.words(text).filter { SearchText.find(contact.name, it) == null }
+                val line = others.firstOrNull { SearchText.find(it, text) != null }
+                    ?: others.firstOrNull { other -> missing.any { SearchText.find(other, it) != null } }
+                SearchText.Match.entries.size + rank to ContactResult(contact, line)
+            }
             else -> null
         }
-    }.sortedBy { SearchText.find(it.contact.name, text)?.first != 0 }
+    }.sortedWith(compareBy({ it.first }, { SearchText.find(it.second.contact.name, text)?.first != 0 })).map { it.second }
 
 /**
  * One search over everything: contacts first, then calls, each in its own section with a count and
@@ -175,8 +183,7 @@ fun SearchScreen(
         } else {
             collapseRepeats(
                 searchedCalls.filter { call ->
-                    listOfNotNull(call.name, labels[CallerDirectory.keyOf(call.number)], call.number)
-                        .any { SearchText.find(it, text) != null }
+                    SearchText.matches(listOfNotNull(call.name, labels[CallerDirectory.keyOf(call.number)], call.number), text)
                 },
             )
         }
@@ -544,7 +551,7 @@ private fun SectionHeader(title: String, count: Int, open: Boolean, onToggle: ()
 
 /** One row of a rounded card. Rows are separate list items, so a long result list stays lazy. */
 @Composable
-private fun Grouped(index: Int, size: Int, content: @Composable () -> Unit) {
+internal fun Grouped(index: Int, size: Int, content: @Composable () -> Unit) {
     val top = if (index == 0) Corner else 0.dp
     val bottom = if (index == size - 1) Corner else 0.dp
     Column(
@@ -597,7 +604,7 @@ private fun CallResultRow(row: RecentRow, label: String?, text: String, selected
     val entry = row.entry
     val title = entry.name ?: label ?: entry.number
     // When the name isn't what matched, the number shows why this call is here.
-    val line = entry.number.takeIf { title != it && SearchText.find(title, text) == null }
+    val line = entry.number.takeIf { title != it && SearchText.match(title, text) == null }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -637,10 +644,10 @@ private fun callDate(context: Context, entry: CallEntry): String =
 /** [value] with the part [text] matched in the accent colour. */
 @Composable
 private fun highlighted(value: String, text: String): AnnotatedString {
-    val range = SearchText.find(value, text) ?: return AnnotatedString(value)
+    val ranges = SearchText.ranges(value, text).ifEmpty { return AnnotatedString(value) }
     val accent = MaterialTheme.colorScheme.primary
     return buildAnnotatedString {
         append(value)
-        addStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold), range.first, range.last + 1)
+        ranges.forEach { addStyle(SpanStyle(color = accent, fontWeight = FontWeight.SemiBold), it.first, it.last + 1) }
     }
 }

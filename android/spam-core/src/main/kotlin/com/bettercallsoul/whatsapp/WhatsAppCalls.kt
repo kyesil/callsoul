@@ -187,11 +187,17 @@ class WhatsAppCallTracker(private val app: CallApp = CallApp.WhatsApp) {
     private class Live(val name: String, var number: String, var video: Boolean, val incoming: Boolean, val startedAt: Long) {
         var answeredAt: Long? = null
         var removedAt: Long? = null
+
+        /** False when the app heard of the end only later, so the length would be made up. */
+        var endKnown = true
     }
 
     private var live: Live? = null
     private var lastMissedName: String? = null
     private var lastMissedAt = 0L
+
+    /** A call is being followed right now. */
+    val following: Boolean get() = live != null
 
     /** Takes in a notification; a call that it ends, if any, comes back to be stored. */
     fun onNotice(notice: CallNotice, now: Long): FinishedCall? {
@@ -201,6 +207,7 @@ class WhatsAppCallTracker(private val app: CallApp = CallApp.WhatsApp) {
         if (previous != null) live = null
         val call = live ?: Live(notice.name, notice.number, notice.video, notice.phase == CallPhase.Ringing, now).also { live = it }
         call.removedAt = null
+        call.endKnown = true
         call.video = call.video || notice.video
         if (call.number.isEmpty()) call.number = notice.number
         if (notice.phase == CallPhase.Ongoing && call.answeredAt == null) {
@@ -209,8 +216,10 @@ class WhatsAppCallTracker(private val app: CallApp = CallApp.WhatsApp) {
         return finished
     }
 
-    fun onRemoved(now: Long) {
+    /** [endKnown] is false when the removal was told late: the call ended at some moment before [now]. */
+    fun onRemoved(now: Long, endKnown: Boolean = true) {
         live?.removedAt = now
+        live?.endKnown = endKnown
     }
 
     /** The call, once its last notification has been gone for [graceMillis]. */
@@ -226,6 +235,8 @@ class WhatsAppCallTracker(private val app: CallApp = CallApp.WhatsApp) {
         val call = live?.takeIf { it.name == notice.name }
         if (call != null) {
             live = null
+            // The note itself says when the ringing ended.
+            call.endKnown = true
             return finish(call, now)
         }
         // WhatsApp's "missed call" note for a ring already counted when it stopped.
@@ -243,6 +254,7 @@ class WhatsAppCallTracker(private val app: CallApp = CallApp.WhatsApp) {
         }
         if (outcome == CallOutcome.Missed) remember(call.name, end)
         val seconds = when {
+            !call.endKnown -> 0
             answered != null -> (end - answered).coerceAtLeast(0) / 1000
             outcome == CallOutcome.Missed -> (end - call.startedAt) / 1000
             else -> 0
@@ -259,3 +271,48 @@ class WhatsAppCallTracker(private val app: CallApp = CallApp.WhatsApp) {
         const val SAME_MISSED_MILLIS = 120_000L
     }
 }
+
+/**
+ * Knows when the phone had the app frozen. Some phones stop an idle app and hand it everything at once
+ * later: what it hears then happened at some earlier moment, not now. Told of each tick while a call is
+ * followed and of each notification that came late.
+ */
+class FreezeWatch {
+    private var lastTick = 0L
+    private var thawedAt = 0L
+
+    fun tick(now: Long) {
+        if (gap(now)) thawedAt = now
+        lastTick = now
+    }
+
+    fun late(now: Long) {
+        thawedAt = now
+    }
+
+    /** No call is followed any more, so the ticks stop. */
+    fun rest() {
+        lastTick = 0
+    }
+
+    /** Whether something heard of at [now] also happened about then. */
+    fun isLive(now: Long): Boolean = !gap(now) && now - thawedAt > SETTLE_MILLIS
+
+    private fun gap(now: Long) = lastTick > 0 && now - lastTick > GAP_MILLIS
+
+    companion object {
+        const val TICK_MILLIS = 5_000L
+        private const val GAP_MILLIS = 15_000L
+        private const val SETTLE_MILLIS = 2_000L
+    }
+}
+
+/**
+ * Whether a missed call kept as starting at [date] and ringing for [seconds] is the one a note posted at
+ * [noted] is about: the note comes as the ringing stops.
+ */
+fun isSameMissed(date: Long, seconds: Long, noted: Long): Boolean =
+    date <= noted + MISSED_AFTER_MILLIS && date + seconds * 1000 >= noted - MISSED_BEFORE_MILLIS
+
+private const val MISSED_AFTER_MILLIS = 5_000L
+private const val MISSED_BEFORE_MILLIS = 30_000L

@@ -47,6 +47,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.bettercallsoul.spam.SearchText
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -168,11 +170,12 @@ fun ContactsScreen(
     val pool = remember(listed, inSource) { inSource?.let { ids -> listed.filter { it.id in ids } } ?: listed }
     val shown = remember(pool, query) {
         val text = query.trim()
-        if (text.isEmpty()) pool else pool.filter { it.name.contains(text, ignoreCase = true) }
+        // The best matches first, whatever letter they begin with.
+        if (text.isEmpty()) pool else pool.mapNotNull { row -> SearchText.match(row.name, text)?.let { row to it } }.sortedBy { it.second }.map { it.first }
     }
     val favorites = remember(shown, query) { if (query.isBlank()) shown.favoritesInOrder() else emptyList() }
-    val groups = remember(shown) {
-        shown.groupBy { it.name.firstOrNull()?.uppercase() ?: "#" }.toList()
+    val groups = remember(shown, query) {
+        if (query.isNotBlank()) emptyList() else shown.groupBy { it.name.firstOrNull()?.uppercase() ?: "#" }.toList()
     }
 
     // A long press starts picking contacts; picked ones go to the recycle bin together.
@@ -248,6 +251,15 @@ fun ContactsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp),
                     )
+                }
+            }
+            if (query.isNotBlank()) {
+                itemsIndexed(shown, key = { _, row -> "found-${row.id}" }) { index, row ->
+                    Grouped(index, shown.size) {
+                        SwipeRow(onCall = { withNumber(row, onCall) }, onMessage = { withNumber(row) { sendSwipeMessage(context, it) } }, enabled = picked.isEmpty()) {
+                            ContactListRow(row, selected = row.id in picked, onLongClick = { pick(row) }) { tap(row) }
+                        }
+                    }
                 }
             }
             groups.forEach { (letter, rows) ->

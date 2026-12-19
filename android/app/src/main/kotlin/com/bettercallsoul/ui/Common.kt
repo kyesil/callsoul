@@ -39,6 +39,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.bettercallsoul.diag.DebugLog
+import com.bettercallsoul.whatsapp.CallApp
+import com.bettercallsoul.telecom.CallManager
 import com.bettercallsoul.ExternalCalls
 import com.bettercallsoul.calllog.WhatsAppKind
 import com.bettercallsoul.calllog.CallEntry
@@ -308,6 +311,15 @@ suspend fun callBack(context: Context, entry: CallEntry, onCall: (String) -> Uni
         return
     }
     val who = entry.name ?: entry.number
+    // The app wrote the call into the phone's log itself: it knows best whom to call back.
+    val logId = entry.logId
+    if (logId != null) {
+        ExternalCalls.confirmIf(kind == WhatsAppKind.Video, context, who, if (entry.meet) CallApp.Meet else CallApp.WhatsApp) {
+            runCatching { CallManager.callBackLogged(context, logId) }
+                .onFailure { DebugLog.e("Calls", "call back through the log failed", it) }
+        }
+        return
+    }
     if (entry.meet && ExternalCalls.meetInstalled(context)) {
         ExternalCalls.meetBack(context, entry.number, kind == WhatsAppKind.Video, who)
         return

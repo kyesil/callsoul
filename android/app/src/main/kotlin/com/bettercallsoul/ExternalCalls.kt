@@ -197,7 +197,7 @@ object ExternalCalls {
     }
 
     /** Asks before a video call, naming who and with which app; anything else goes ahead at once. */
-    private fun confirmIf(video: Boolean, context: Context, who: String, app: CallApp, go: () -> Unit) {
+    fun confirmIf(video: Boolean, context: Context, who: String, app: CallApp, go: () -> Unit) {
         val activity = context as? Activity
         if (!video || activity == null || activity.isFinishing) {
             go()

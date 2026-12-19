@@ -14,6 +14,7 @@
     <string name="yesterday">Kemarin</string>
     <string name="me">Saya</string>
     <string name="action_call">Panggil</string>
+    <string name="action_call_again">Panggil lagi</string>
     <string name="action_message">Pesan</string>
     <string name="action_add_contact">Tambahkan kontak</string>
     <string name="action_add_to_contacts">Tambahkan ke kontak</string>

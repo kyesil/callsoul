@@ -1,5 +1,6 @@
+• Search finds words in any order: "Smith Anna" finds Anna Smith too, best match first.
+• When a call fails, "Call again" redials with one tap.
+• WhatsApp and Meet calls missed while the app was closed are added to recents once it opens.
+• In the car, the proximity sensor no longer turns the screen off during a call.
 • On Home, the top bar now stays in place while you scroll.
 • A contact's new photo or name now shows on their WhatsApp and Meet calls right away.
-• WhatsApp callers who hide their number now show their username, and "WhatsApp Call" is no longer dialled as a number.
-• An Internet calls section in Settings: WhatsApp and Meet together; recents and the call pill cover Meet too.
-• Number links wait on the keypad or call at once by phone, WhatsApp or Meet.

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.PersonAdd
+import com.bettercallsoul.ui.CallGreen
 import com.bettercallsoul.BlockedList
 import com.bettercallsoul.MainActivity
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -86,9 +91,11 @@ fun EndedScreen(ended: EndedCall, onClose: () -> Unit) {
         val canReport = !ended.failed && !ended.caller.isContact && PhoneNumbers.toE164(number) != null
         asking = canReport && !app.store.isAnswered(CallerDirectory.keyOf(number))
     }
-    LaunchedEffect(asking, interacted, editingTag) {
+    var retrying by remember { mutableStateOf(false) }
+    LaunchedEffect(asking, interacted, editingTag, retrying) {
         if (!asking && !interacted && !editingTag) {
-            delay(4000)
+            // With something to press, time enough to press it.
+            delay(if (ended.canRetry) 10_000 else 4_000)
             onClose()
         }
     }
@@ -155,6 +162,23 @@ fun EndedScreen(ended: EndedCall, onClose: () -> Unit) {
                     })
                 }
                 Spacer(Modifier.height(16.dp))
+            }
+            if (ended.canRetry) {
+                Button(
+                    // The new call takes this screen over once Telecom has it.
+                    onClick = {
+                        retrying = true
+                        runCatching { CallManager.place(context, number, ended.account) }.onFailure { onClose() }
+                    },
+                    enabled = !retrying,
+                    colors = ButtonDefaults.buttonColors(containerColor = CallGreen, contentColor = Color.White),
+                    modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = 56.dp),
+                ) {
+                    Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(stringResource(R.string.action_call_again), fontSize = 18.sp)
+                }
+                Spacer(Modifier.height(20.dp))
             }
             FilledIconButton(
                 onClick = onClose,

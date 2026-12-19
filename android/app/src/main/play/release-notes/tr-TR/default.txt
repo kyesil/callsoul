@@ -1,5 +1,5 @@
+• Aramada kelimelerin sırası artık önemsiz: "Yeşil Kamil" yazınca Kamil Yeşil de bulunuyor, en iyi eşleşme üstte.
+• Arama başarısız olursa tek dokunuşla "Tekrar ara".
+• Uygulama kapalıyken gelen cevapsız WhatsApp ve Meet aramaları açılınca son aramalara ekleniyor.
+• Arabada görüşürken ekran artık yakınlık sensörüyle kapanmıyor.
 • Ana ekranda üst bar artık kaydırırken yukarıda sabit kalıyor.
-• Rehberde bir kişinin fotoğrafı ya da adı değişince WhatsApp ve Meet aramalarında da hemen görünüyor.
-• Numarasını gizleyen WhatsApp arayanları artık kullanıcı adıyla görünüyor.
-• Ayarlar'da İnternet araması bölümü: WhatsApp ve Meet bir arada; son aramalar ve arama hapı Meet'i de kapsıyor.
-• Bağlantıdan gelen numara: tuş takımında bekler ya da hemen telefon, WhatsApp veya Meet ile aranır.
