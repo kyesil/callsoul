@@ -712,4 +712,10 @@
         <item>Je suis en route, je vous rappelle plus tard.</item>
         <item>Pouvez-vous m\'envoyer un SMS ?</item>
     </string-array>
+    <string name="not_spam_action">Pas un spam</string>
+    <string name="not_spam_done">Les appels de ce numéro sonneront</string>
+    <string name="blocked_why_prefix">Préfixe bloqué</string>
+    <string name="blocked_why_abroad">De l\'étranger</string>
+    <string name="blocked_why_spam">%1$d votes spam</string>
+    <string name="duration_total_m">%1$s min</string>
 </resources>

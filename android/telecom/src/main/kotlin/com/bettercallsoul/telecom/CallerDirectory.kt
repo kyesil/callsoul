@@ -36,6 +36,8 @@ class CallerDirectory(
     private val store: LocalDao,
     private val spam: SpamClient,
     private val lookupAllowed: () -> Boolean,
+    /** Numbers the user said are not spam: no spam answer is shown for them. */
+    private val isAllowed: (String) -> Boolean = { false },
 ) {
     suspend fun saveRingTime(number: String, date: Long, seconds: Long) {
         store.saveRingTime(RingTime(number = number, date = date, seconds = seconds))
@@ -67,7 +69,7 @@ class CallerDirectory(
             isTagged = tag != null,
             lastCallAt = lastCallAt,
         )
-        return if (cached == null) base else base.copy(
+        return if (cached == null || isAllowed(number)) base else base.copy(
             verdict = runCatching { Verdict.valueOf(cached.verdict) }.getOrDefault(Verdict.Unknown),
             category = cached.category?.let { runCatching { SpamCategory.valueOf(it) }.getOrNull() },
             spamVotes = cached.spamVotes,
@@ -76,7 +78,7 @@ class CallerDirectory(
 
     /** Numbers saved in the address book are never sent to the server. */
     suspend fun remote(info: CallerInfo): CallerInfo {
-        if (info.isContact || !lookupAllowed()) return info
+        if (info.isContact || !lookupAllowed() || isAllowed(info.number)) return info
         val e164 = PhoneNumbers.toE164(info.number) ?: return info
         val started = System.currentTimeMillis()
         val result = spam.lookup(e164)

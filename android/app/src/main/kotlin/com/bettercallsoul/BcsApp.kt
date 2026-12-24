@@ -82,6 +82,7 @@ class AppContainer(context: Context) {
     val history = CallHistory(context, store) { historyDays }
     val whatsApp = WhatsAppCallLog(store, callLog, contacts) { historyDays }
     val muted = MutedCallers(context)
+    val allowed = AllowedCallers(context)
     val devices = BluetoothDevices(context, context.getString(R.string.driving_message_default))
     val reminders = Reminders(context)
 
@@ -97,7 +98,7 @@ class AppContainer(context: Context) {
         whatsApp.prune()
     }
     val spam = SpamClient(listOf(BuildConfig.API_URL) + BuildConfig.API_BACKUP_URLS.split(",").map { it.trim() })
-    val directory = CallerDirectory(contacts, callLog, store, spam) { spamLookupEnabled }
+    val directory = CallerDirectory(contacts, callLog, store, spam, { spamLookupEnabled }, allowed::isAllowed)
 
     /**
      * The lists the tabs show, kept for a while after the last screen stops watching them. A tab

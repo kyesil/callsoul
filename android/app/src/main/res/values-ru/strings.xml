@@ -742,4 +742,10 @@
         <item quantity="other">Сохранено: %d</item>
     </plurals>
     <string name="export_failed">Не удалось записать файл.</string>
+    <string name="not_spam_action">Не спам</string>
+    <string name="not_spam_done">Звонки с этого номера будут проходить</string>
+    <string name="blocked_why_prefix">Заблокированный префикс</string>
+    <string name="blocked_why_abroad">Из-за границы</string>
+    <string name="blocked_why_spam">Голосов за спам: %1$d</string>
+    <string name="duration_total_m">%1$s мин</string>
 </resources>

@@ -1,6 +1,6 @@
+• A blocked number's page says why it is blocked; "Not spam" lets it ring from then on.
+• Tap the total talk time in Statistics to see it in minutes.
 • Search finds words in any order: "Smith Anna" finds Anna Smith too, best match first.
 • When a call fails, "Call again" redials with one tap.
 • WhatsApp and Meet calls missed while the app was closed are added to recents once it opens.
 • In the car, the proximity sensor no longer turns the screen off during a call.
-• On Home, the top bar now stays in place while you scroll.
-• A contact's new photo or name now shows on their WhatsApp and Meet calls right away.

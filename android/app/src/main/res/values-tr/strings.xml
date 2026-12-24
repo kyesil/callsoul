@@ -688,4 +688,10 @@
         <item quantity="other">%d kişi kaydedildi</item>
     </plurals>
     <string name="export_failed">Dosya yazılamadı.</string>
+    <string name="not_spam_action">Bu spam değil</string>
+    <string name="not_spam_done">Bu numaradan gelen aramalar artık çalacak</string>
+    <string name="blocked_why_prefix">Engelli numara başı</string>
+    <string name="blocked_why_abroad">Yurt dışı</string>
+    <string name="blocked_why_spam">%1$d spam oyu</string>
+    <string name="duration_total_m">%1$s dk</string>
 </resources>

@@ -55,7 +55,13 @@ import com.bettercallsoul.call.SpamBadge
 import com.bettercallsoul.call.showsSpamBadge
 import com.bettercallsoul.call.SpamQuestion
 import com.bettercallsoul.call.TagDialog
+import com.bettercallsoul.call.reportScope
 import com.bettercallsoul.container
+import com.bettercallsoul.spam.BlockReason
+import com.bettercallsoul.spam.PhoneNumbers
+import com.bettercallsoul.spam.SpamReport
+import android.widget.Toast
+import androidx.compose.material.icons.outlined.VerifiedUser
 import com.bettercallsoul.telecom.CallerInfo
 import kotlinx.coroutines.launch
 
@@ -87,13 +93,39 @@ private fun NumberDetailScreen(number: String, onCall: (String) -> Unit, onOpen:
     var editingTag by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     var blocked by remember { mutableStateOf(false) }
+    // Why a call from this number would be turned away now: the blocked list or one of the rules.
+    var why by remember { mutableStateOf<Why?>(null) }
 
     suspend fun load() {
         val local = app.directory.local(number)
         info = local
         history = app.callHistory(listOf(number), local.title)
         blocked = BlockedList.isBlocked(context, number)
-        info = app.directory.remote(local)
+        val known = app.directory.remote(local)
+        info = known
+        why = when {
+            blocked -> Why.List
+            app.allowed.isAllowed(number) -> null
+            else -> when (app.blockRules.reason(number, isContact = false) { known.spamVotes }) {
+                BlockReason.Prefix -> Why.Prefix
+                BlockReason.Abroad -> Why.Abroad
+                BlockReason.Spam -> Why.Spam
+                null -> null
+            }
+        }
+    }
+
+    /** Lets the number ring from now on and tells the server this phone thinks it isn't spam. */
+    fun notSpam() {
+        scope.launch {
+            app.allowed.allow(number)
+            BlockedList.unblock(context, number)
+            Toast.makeText(context, R.string.not_spam_done, Toast.LENGTH_SHORT).show()
+            load()
+        }
+        PhoneNumbers.toE164(number)?.let { e164 ->
+            reportScope.launch { app.spam.report(SpamReport(e164, app.deviceId, false)) }
+        }
     }
     LaunchedEffect(number) {
         load()
@@ -132,10 +164,17 @@ private fun NumberDetailScreen(number: String, onCall: (String) -> Unit, onOpen:
                 info.subtitle?.let {
                     Text(it, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (blocked) BlockedBadge()
+                why?.let { BlockedBadge(it, info.spamVotes) }
                 MutedBadge(listOf(number))
                 RemindBadge(listOf(number))
                 if (showsSpamBadge(info)) SpamBadge(info)
+                if (why != null || showsSpamBadge(info)) {
+                    TextButton(onClick = ::notSpam) {
+                        Icon(Icons.Outlined.VerifiedUser, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.not_spam_action))
+                    }
+                }
                 TextButton(onClick = { editingTag = true }) {
                     Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -170,7 +209,9 @@ private fun NumberDetailScreen(number: String, onCall: (String) -> Unit, onOpen:
             BarAction(Icons.Outlined.PersonAdd, R.string.action_add_to_contacts) { onOpen(Route.NewContact(number)) }
             BarAction(Icons.Filled.Block, if (blocked) R.string.action_unblock else R.string.action_block) {
                 scope.launch {
+                    if (!blocked) app.allowed.remove(number)
                     blocked = if (blocked) !BlockedList.unblock(context, number) else BlockedList.block(context, number)
+                    load()
                 }
             }
             BarAction(Icons.Outlined.Flag, R.string.action_report) { reporting = true }
@@ -188,13 +229,28 @@ private fun NumberDetailScreen(number: String, onCall: (String) -> Unit, onOpen:
     }
 }
 
-/** Under the name, so a number blocked from anywhere (this page, the list, a spam report) says so. */
+private enum class Why { List, Prefix, Abroad, Spam }
+
+/**
+ * Under the name, so a number blocked from anywhere (this page, the list, a spam report) says so,
+ * and a number one of the rules in Settings turns away says which.
+ */
 @Composable
-private fun BlockedBadge() {
+private fun BlockedBadge(why: Why, spamVotes: Int) {
+    val reason = when (why) {
+        Why.List -> null
+        Why.Prefix -> stringResource(R.string.blocked_why_prefix)
+        Why.Abroad -> stringResource(R.string.blocked_why_abroad)
+        Why.Spam -> stringResource(R.string.blocked_why_spam, spamVotes)
+    }
     Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Filled.Block, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(4.dp))
-        Text(stringResource(R.string.number_blocked), fontSize = 14.sp, color = MaterialTheme.colorScheme.error)
+        Text(
+            listOfNotNull(stringResource(R.string.number_blocked), reason).joinToString(" · "),
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.error,
+        )
     }
 }
 

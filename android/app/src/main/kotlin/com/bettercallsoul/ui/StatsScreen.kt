@@ -1,5 +1,6 @@
 package com.bettercallsoul.ui
 
+import java.text.NumberFormat
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -171,7 +172,16 @@ internal fun talkTime(seconds: Long, exact: Boolean = false): String {
 private fun Headline(summary: StatSummary, range: String) {
     Column(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(stringResource(R.string.stats_total), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(talkTime(summary.talkSeconds), fontSize = 44.sp, lineHeight = 52.sp, color = MaterialTheme.colorScheme.onBackground)
+        // A tap shows the same time as minutes alone ("2,832 min"), and another tap goes back.
+        var inMinutes by rememberSaveable { mutableStateOf(false) }
+        val minutes = NumberFormat.getIntegerInstance().format(summary.talkSeconds / 60)
+        Text(
+            if (inMinutes) stringResource(R.string.duration_total_m, minutes) else talkTime(summary.talkSeconds),
+            fontSize = 44.sp,
+            lineHeight = 52.sp,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.clickable { inMinutes = !inMinutes },
+        )
         Text(range, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

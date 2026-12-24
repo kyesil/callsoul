@@ -76,7 +76,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Outlives the screen, so closing it right after answering doesn't lose the vote. */
-private val reportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+internal val reportScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 @Composable
 fun EndedScreen(ended: EndedCall, onClose: () -> Unit) {
@@ -240,6 +240,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 /** With the setting on (it is by default), a number reported as spam is blocked too, so it can't ring again. */
 private suspend fun blockAsSpam(context: Context, number: String) {
+    context.container.allowed.remove(number)
     if (context.container.blockReported && BlockedList.block(context, number)) {
         withContext(Dispatchers.Main) { Toast.makeText(context, R.string.spam_blocked, Toast.LENGTH_SHORT).show() }
     }

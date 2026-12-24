@@ -712,4 +712,10 @@
         <item>Sto arrivando, ti chiamo dopo.</item>
         <item>Puoi scrivermi?</item>
     </string-array>
+    <string name="not_spam_action">Non è spam</string>
+    <string name="not_spam_done">Le chiamate da questo numero squilleranno</string>
+    <string name="blocked_why_prefix">Prefisso bloccato</string>
+    <string name="blocked_why_abroad">Dall\'estero</string>
+    <string name="blocked_why_spam">%1$d voti spam</string>
+    <string name="duration_total_m">%1$s min</string>
 </resources>

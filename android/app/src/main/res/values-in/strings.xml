@@ -661,4 +661,10 @@
         <item>Sedang di jalan, nanti saya telepon.</item>
         <item>Bisa kirim pesan saja?</item>
     </string-array>
+    <string name="not_spam_action">Bukan spam</string>
+    <string name="not_spam_done">Panggilan dari nomor ini akan berdering</string>
+    <string name="blocked_why_prefix">Awalan diblokir</string>
+    <string name="blocked_why_abroad">Dari luar negeri</string>
+    <string name="blocked_why_spam">%1$d suara spam</string>
+    <string name="duration_total_m">%1$s mnt</string>
 </resources>

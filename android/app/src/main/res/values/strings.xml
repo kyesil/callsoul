@@ -690,4 +690,10 @@
         <item quantity="other">%d contacts saved</item>
     </plurals>
     <string name="export_failed">The file couldn\'t be written.</string>
+    <string name="not_spam_action">Not spam</string>
+    <string name="not_spam_done">Calls from this number will ring</string>
+    <string name="blocked_why_prefix">Blocked prefix</string>
+    <string name="blocked_why_abroad">From abroad</string>
+    <string name="blocked_why_spam">%1$d spam votes</string>
+    <string name="duration_total_m">%1$s min</string>
 </resources>

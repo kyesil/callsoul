@@ -688,4 +688,10 @@
         <item>Bin unterwegs, ich ruf dich später an.</item>
         <item>Kannst du mir schreiben?</item>
     </string-array>
+    <string name="not_spam_action">Kein Spam</string>
+    <string name="not_spam_done">Anrufe von dieser Nummer klingeln jetzt</string>
+    <string name="blocked_why_prefix">Gesperrte Vorwahl</string>
+    <string name="blocked_why_abroad">Aus dem Ausland</string>
+    <string name="blocked_why_spam">%1$d Spam-Stimmen</string>
+    <string name="duration_total_m">%1$s min</string>
 </resources>

@@ -1,5 +1,5 @@
-• Aramada kelimelerin sırası artık önemsiz: "Yeşil Kamil" yazınca Kamil Yeşil de bulunuyor, en iyi eşleşme üstte.
+• Engellenen numaranın sayfasında engelin nedeni yazıyor; "Bu spam değil" ile numara bir daha engellenmiyor.
+• İstatistiklerde toplam konuşma süresine dokununca dakika olarak görünüyor.
+• Aramada kelimelerin sırası artık önemsiz: "Yılmaz Ayşe" yazınca Ayşe Yılmaz da bulunuyor, en iyi eşleşme üstte.
 • Arama başarısız olursa tek dokunuşla "Tekrar ara".
 • Uygulama kapalıyken gelen cevapsız WhatsApp ve Meet aramaları açılınca son aramalara ekleniyor.
-• Arabada görüşürken ekran artık yakınlık sensörüyle kapanmıyor.
-• Ana ekranda üst bar artık kaydırırken yukarıda sabit kalıyor.

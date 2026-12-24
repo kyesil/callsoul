@@ -34,7 +34,8 @@ class CallBlocker : CallScreeningService() {
         scope.launch {
             val reason = runCatching {
                 val local = app.directory.local(number)
-                rules.reason(number, local.isContact) {
+                // A number the user said is not spam rings like a saved contact.
+                rules.reason(number, local.isContact || app.allowed.isAllowed(number)) {
                     // What the phone already knows, else one quick look-up (it gives up within seconds).
                     val known = if (local.verdict == Verdict.Unknown) app.directory.remote(local) else local
                     known.spamVotes

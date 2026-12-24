@@ -712,4 +712,10 @@
         <item>Estou a caminho, ligo mais tarde.</item>
         <item>Pode me mandar uma mensagem?</item>
     </string-array>
+    <string name="not_spam_action">Não é spam</string>
+    <string name="not_spam_done">As chamadas deste número vão tocar</string>
+    <string name="blocked_why_prefix">Prefixo bloqueado</string>
+    <string name="blocked_why_abroad">Do exterior</string>
+    <string name="blocked_why_spam">%1$d votos de spam</string>
+    <string name="duration_total_m">%1$s min</string>
 </resources>

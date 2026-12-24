@@ -796,4 +796,10 @@
         <item quantity="other">حُفظ: %d</item>
     </plurals>
     <string name="export_failed">تعذّرت كتابة الملف.</string>
+    <string name="not_spam_action">ليس مزعجًا</string>
+    <string name="not_spam_done">ستصلك المكالمات من هذا الرقم</string>
+    <string name="blocked_why_prefix">بادئة محظورة</string>
+    <string name="blocked_why_abroad">من الخارج</string>
+    <string name="blocked_why_spam">%1$d أصوات إزعاج</string>
+    <string name="duration_total_m">%1$s د</string>
 </resources>
