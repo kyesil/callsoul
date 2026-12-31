@@ -397,11 +397,11 @@ private fun SwipeCallButton(
     val breath by beat.animateFloat(1f, 1.1f, infiniteRepeatable(tween(700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
     val wave by beat.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearOutSlowInEasing)), label = "wave")
 
-    Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(SWIPE_BUTTON), contentAlignment = Alignment.Center) {
         if (breathing) {
             Box(
                 Modifier
-                    .requiredSize(68.dp + 70.dp * wave)
+                    .requiredSize(SWIPE_BUTTON + 70.dp * wave)
                     .clip(CircleShape)
                     .background(color.copy(alpha = 0.35f * (1f - wave))),
             )
@@ -409,7 +409,7 @@ private fun SwipeCallButton(
         // The ring grows with the drag and fills in once letting go would fire.
         Box(
             Modifier
-                .requiredSize(68.dp + 180.dp * progress)
+                .requiredSize(SWIPE_BUTTON + 180.dp * progress)
                 .clip(CircleShape)
                 .background(color.copy(alpha = if (armed) 0.35f else 0.15f * progress)),
         )
@@ -422,7 +422,7 @@ private fun SwipeCallButton(
                     scaleX = scale
                     scaleY = scale
                 }
-                .size(68.dp)
+                .size(SWIPE_BUTTON)
                 // On the light screen a white button needs an edge to stand out.
                 .shadow(if (LocalCallPalette.current.dark) 0.dp else 6.dp, CircleShape)
                 .clip(CircleShape)
@@ -454,10 +454,13 @@ private fun SwipeCallButton(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(32.dp))
+            Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(42.dp))
         }
     }
 }
+
+/** The answer and decline buttons, big enough to find without looking twice. */
+private val SWIPE_BUTTON = 88.dp
 
 /** One line of a contact's card on the call screen: what it is, as an icon, and the value; [bright] for the number calling. */
 private class ExtraLine(val icon: ImageVector, val text: String, val bright: Boolean = false)

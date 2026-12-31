@@ -1444,7 +1444,7 @@ private fun About() {
 private const val SOURCE_URL = "https://github.com/kyesil/callsoul"
 
 /** The support page; the site sends it on and notes that the visit came from the app. */
-private const val DONATE_URL = "https://callsoul.yesil.dev/donate?from=app"
+private const val DONATE_URL = "https://yesil.dev/donate?from=callsoul"
 
 /** The app's page on Google Play, where reviews are written. */
 private const val PLAY_URL = "https://play.google.com/store/apps/details?id=dev.yesil.callsoul"

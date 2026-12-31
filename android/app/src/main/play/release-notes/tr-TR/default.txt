@@ -1,5 +1,5 @@
+• Gelen aramada cevaplama ve reddetme düğmeleri daha büyük.
 • Engellenen numaranın sayfasında engelin nedeni yazıyor; "Bu spam değil" ile numara bir daha engellenmiyor.
 • İstatistiklerde toplam konuşma süresine dokununca dakika olarak görünüyor.
 • Aramada kelimelerin sırası artık önemsiz: "Yılmaz Ayşe" yazınca Ayşe Yılmaz da bulunuyor, en iyi eşleşme üstte.
 • Arama başarısız olursa tek dokunuşla "Tekrar ara".
-• Uygulama kapalıyken gelen cevapsız WhatsApp ve Meet aramaları açılınca son aramalara ekleniyor.
